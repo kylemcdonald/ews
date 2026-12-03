@@ -1,0 +1,39 @@
+name: Benchmark
+
+# Times the forecast on a GitHub runner, from the published series (no credentials needed).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          time uv sync --frozen --no-default-groups
+          nproc; lscpu | grep "Model name"; free -g | head -2
+
+      - name: Business jets (joint fit with the ADS-B Exchange record)
+        run: |
+          OMP_NUM_THREADS=1 uv run --no-sync python research/benchmark.py
+          uv run --no-sync python research/benchmark.py
+
+      - name: A cohort fitted on its own record
+        run: uv run --no-sync python research/benchmark.py --cohort other
+
+      - name: Tests
+        run: time uv run --no-sync python -m unittest discover -s tests -p "test_*.py"

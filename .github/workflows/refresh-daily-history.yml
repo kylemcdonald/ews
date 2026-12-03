@@ -1,0 +1,45 @@
+name: Refresh Daily Metadata
+
+# Dispatched once a day by an external scheduler; never runs on pushes or pull requests.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Both refresh workflows write the same state, so they queue instead of overlapping, and a
+# running refresh is never cancelled mid-upload.
+concurrency:
+  group: refresh-live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv sync --frozen --no-default-groups
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Refresh, forecast and publish
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          STATE_PREFIX: ${{ vars.STATE_PREFIX }}
+          PUBLIC_PREFIX: ${{ vars.PUBLIC_PREFIX }}
+          OMP_NUM_THREADS: "2"
+          REFRESH_METADATA: "1"
+        run: ingest/refresh.sh

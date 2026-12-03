@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business Jet Baseline</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --actual: #52514e; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s7: #6250d6;
+  --div-neg: #2a78d6; --div-pos: #e34948; --div-mid: #f0efec; --wash: rgba(42,120,214,0.10);
+  --band: rgba(235,104,52,0.08); --good: #006300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --actual: #c3c2b7; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s7: #9085e9;
+    --div-neg: #3987e5; --div-pos: #e66767; --div-mid: #383835; --wash: rgba(57,135,229,0.14);
+    --band: rgba(217,89,38,0.12); --good: #0ca30c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --actual: #c3c2b7; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s7: #9085e9;
+  --div-neg: #3987e5; --div-pos: #e66767; --div-mid: #383835; --wash: rgba(57,135,229,0.14);
+  --band: rgba(217,89,38,0.12); --good: #0ca30c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 32px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 22px; margin: 56px 0 8px; }
+h3 { font-size: 16px; margin: 24px 0 4px; }
+p { margin: 8px 0 12px; color: var(--ink-2); max-width: 72ch; }
+p strong, li strong { color: var(--ink); }
+.lede { font-size: 18px; color: var(--ink-2); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 16px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 24px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .v { font-size: 30px; font-weight: 650; line-height: 1.1; }
+.tile .l { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+button.pill { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+button.pill:hover { background: var(--wash); }
+button.pill[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+button.pill:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.steps button { font: inherit; font-size: 12px; text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 6px 8px; cursor: pointer; line-height: 1.25; }
+.steps button b { display: block; font-size: 15px; }
+.steps button[aria-pressed="true"] { border-color: var(--s1); box-shadow: inset 0 0 0 1px var(--s1); background: var(--wash); }
+.stepdesc { min-height: 3.2em; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--ink-2); margin: 4px 0; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+.legend i.box { height: 10px; width: 12px; border-radius: 2px; }
+svg { display: block; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.axis path, .axis line { stroke: var(--axis); }
+.grid line { stroke: var(--grid); }
+.grid path { display: none; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; z-index: 10; display: none; min-width: 150px; }
+.tip .h { color: var(--ink-2); margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 6px; }
+.tip .r b { font-variant-numeric: tabular-nums; min-width: 44px; }
+.tip .r i { width: 12px; height: 2px; display: inline-block; }
+.readout { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.readout b { color: var(--ink); }
+.better { color: var(--good); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; }
+td { white-space: nowrap; }
+td:first-child { white-space: normal; }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
+tr.win td { font-weight: 650; background: var(--wash); }
+tr.grp td { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 14px; }
+td .bar { display: inline-block; height: 8px; background: var(--s1); border-radius: 0 4px 4px 0; vertical-align: middle; margin-left: 6px; opacity: 0.85; }
+.scroll { overflow-x: auto; }
+.cal { display: grid; grid-template-columns: 110px repeat(9, 1fr); gap: 3px; font-size: 11px; margin: 8px 0; min-width: 640px; }
+.cal div { padding: 6px 4px; border-radius: 5px; text-align: center; line-height: 1.2; }
+.cal .lab { text-align: left; color: var(--ink-2); font-size: 12px; padding-left: 0; display: flex; align-items: center; }
+.cal .hd { color: var(--muted); }
+.cal .work { background: var(--div-mid); color: var(--ink-2); }
+.cal .getaway { background: var(--s2); color: #fff; }
+.cal .off { background: var(--s1); color: #fff; }
+.cal .home { background: var(--s3); color: #fff; }
+.cal .back { background: var(--s7); color: #fff; }
+.cal small { display: block; opacity: 0.85; font-size: 10px; }
+.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 16px; }
+.multiples .m { min-width: 0; }
+.multiples .m h4 { margin: 0; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 720px) { .two { grid-template-columns: 1fr; } h1 { font-size: 26px; } }
+.note { font-size: 13px; color: var(--muted); }
+code { font-size: 13px; background: var(--div-mid); padding: 1px 4px; border-radius: 4px; }
+.themebtn { position: absolute; top: 12px; right: 16px; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+</style>
+</head>
+<body>
+<button class="pill themebtn" id="theme" aria-label="Toggle dark mode">◐ Theme</button>
+<main>
+  <h1>How many business jets are in the sky right now?</h1>
+  <p class="lede">A calendar model that predicts adsb.fi's half-hourly count of business jets. It is built one idea at a time, and every idea is scored on data it has never seen.</p>
+  <p><a href="timeline.html" style="color:var(--s1)">Browse actual vs predicted for the whole history →</a></p>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>1. The data</h2>
+  <p>Each point is the number of unique business jets that adsb.fi saw airborne in a 30-minute window. Here the half-hours are averaged per day. You can see three things right away. There is a weekly rhythm, with Saturdays the quietest day. There is a steady climb as the feeder network grows. And there are deep holiday notches. The blue line is the final model's <em>out-of-sample</em> forecast: each month was predicted using only data from before that month.</p>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--actual)"></i>Actual (daily mean)</span><span><i style="background:var(--s1)"></i>Final model, out-of-sample</span></div>
+    <div id="overview"></div>
+    <p class="note">Click anywhere on the chart to open that week in the step-by-step explorer below.</p>
+  </div>
+  <h3>A second, longer record: ADS-B Exchange</h3>
+  <p>The adsb.fi series used here starts in October 2023, so on its own the model has seen each holiday only two or three times. ADS-B Exchange's archive goes back to May 2020 and has more feeders. From its heatmaps, the <code>adsbx-proxy</code> ledger detects every takeoff and landing. Counting a jet as airborne from takeoff to landing gives a second series that also includes jets nobody can hear, over oceans or outside coverage. The two networks count differently, so neither series is simply copied onto the other. The model learns calendar effects from both and keeps a per-network weekly profile and growth curve (step L10 below).</p>
+  <div class="two">
+    <div class="card">
+      <div class="legend"><span><i style="background:var(--s2)"></i>ADS-B Exchange, airborne (takeoff → landing)</span><span><i style="background:var(--actual)"></i>adsb.fi, seen</span></div>
+      <div id="adsbx"></div>
+      <p class="note" id="adsbxnote"></p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Share of airborne jets that adsb.fi sees</h3>
+      <div id="adsbxratio"></div>
+      <p class="note">By New York time of day, over the last year of overlap. At night many jets are over the Atlantic or outside coverage; in the US afternoon adsb.fi hears most of them.</p>
+    </div>
+  </div>
+
+  <h2>2. Build the model one idea at a time</h2>
+  <p>Each step adds one idea to the one before it. Pick a step to see how its forecast fits a week. Pick a preset to jump to a holiday. The error is the <strong>mean absolute error</strong> in aircraft per half-hour, the quantity the final model minimizes. Percentages are the same error as <strong>WAPE</strong>: total absolute error divided by the total number of jets, over every half-hour. All of these forecasts are honest backtests. The model is refit on the first of each month using only earlier data, then predicts the whole month ahead.</p>
+  <div class="card">
+    <div class="steps" id="steps"></div>
+    <p class="stepdesc" id="stepdesc"></p>
+    <div class="row" id="presets"></div>
+    <div class="row"><button class="pill" id="prevwk" aria-label="Previous week">◀ week</button><button class="pill" id="nextwk" aria-label="Next week">week ▶</button><span class="readout" id="wkreadout"></span></div>
+    <div class="legend"><span><i style="background:var(--actual)"></i>Actual</span><span><i style="background:var(--s1)"></i><span id="lg-step">Selected step</span></span><span><i style="background:var(--s2)"></i><span id="lg-prev">Previous step</span></span><span><i class="box" style="background:var(--band)"></i>Holiday-affected day</span></div>
+    <div id="week"></div>
+    <h3>Error by step (year 2: Nov 2025 – Oct 2026)</h3>
+    <div id="ladderbars"></div>
+  </div>
+
+  <h2>3. The ingredients</h2>
+  <p>These are from the final model fitted on all three years. In log space the model is a sum of parts, so in counts it's a product of multipliers:</p>
+  <p style="text-align:center;color:var(--ink)"><strong>jets = weekly profile × growth × season × (season × clock) × holiday effect</strong></p>
+
+  <h3>Weekly profile: the shape of each day (New York time)</h3>
+  <p>Weekdays have a morning ramp and a broad afternoon peak. Thursday is the busiest day. Saturday is the quietest, about 30% below a weekday. Sunday afternoon rebounds above the average as people fly home. The model uses New York local time rather than UTC. That alone cut the error a lot (step L1 → L2), because both US and European flying follow their local clocks across daylight saving time.</p>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--s1)"></i>This weekday</span><span><i style="background:var(--axis)"></i>Average of all days</span></div>
+    <div class="multiples" id="profile"></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h3 style="margin-top:0">Growth: more feeders, more jets seen</h3>
+      <p class="note" id="growthnote"></p>
+      <div id="growth"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Season: the yearly cycle</h3>
+      <p class="note">This multiplier is on top of growth and holidays. There is a deep January trough, peaks in early summer and in autumn, and a dip in August. The holiday weeks themselves are handled separately.</p>
+      <div id="season"></div>
+    </div>
+  </div>
+
+  <h3>Season × clock: when in the day traffic shifts through the year</h3>
+  <p>The biggest leftover pattern after the first model: overnight hours in New York (which are European morning) run 10–15% higher in summer, and March runs low. Europe's summer peak and the weeks when the US and EU switch daylight saving time on different dates both show up here. This interaction, plus letting each weekday's level drift with the season, cut year-2 error by about 1 percentage point.</p>
+  <div class="card">
+    <div id="heat"></div>
+    <div class="legend"><span><i class="box" style="background:var(--div-neg)"></i>Fewer than the rest of the model expects</span><span><i class="box" style="background:var(--div-pos)"></i>More</span></div>
+  </div>
+
+  <h2>4. Holidays are just long weekends</h2>
+  <p>The key insight: <strong>a holiday doesn't add a special "holiday effect" to a normal day. It stretches the weekend.</strong> Every normal week already has a getaway day (Friday), days off (Saturday, Sunday morning), a fly-home day (Sunday) and a back-to-work day (Monday). A Monday holiday moves the fly-home day to Monday, which is why the Sunday of a long weekend is <em>quiet</em> and the holiday Monday is <em>busy</em>. Thanksgiving creates a four-day break, so the Sunday after it is one of the busiest days of the year.</p>
+  <div class="card scroll"><div class="cal" id="cal"></div></div>
+  <p>So the model gives every date a <strong>break role</strong> (getaway / first day off / middle / last day off / back to work, and how long the break is). It learns one effect per role, shared across all holidays. That way Juneteenth on a Friday can borrow from July 4th on a Friday. On top of that, a few <strong>named days</strong> behave in their own way: Christmas Eve, Thanksgiving, New Year's Eve, Easter, Mother's Day, Super Bowl Sunday and Halloween all have their own learned effect. A small, heavily shrunk <strong>per-holiday day-offset</strong> term picks up what's left (for example Presidents' Day week, which is ski week). A lone workday squeezed between a holiday and the weekend counts as a <strong>bridge day</strong> and is taken off. So with New Year's on a Thursday, the break runs through Sunday Jan 4, and that Sunday becomes the fly-home day of a long break, like the Sunday after Thanksgiving.</p>
+  <div class="card">
+    <h3 style="margin-top:0">Holiday travel happens in US hours</h3>
+    <p class="note">When a day is busier or quieter than a normal one, not every hour moves equally. Overnight New York time is daytime in Europe, and US holidays barely touch it. The extra (or missing) trips land in the US afternoon and evening, partly because West Coast flights run late. So a busy return day doesn't just get taller: its evening tail stretches, and a quiet holiday's curve shrinks from the evening. Every holiday effect follows this one shared curve, estimated from the first year of data, plus its own learned shape on top. A value of ×1.3 means that half-hour moves 1.3× as much as the day as a whole.</p>
+    <div id="sens"></div>
+  </div>
+  <div class="two">
+    <div class="card">
+      <h3 style="margin-top:0">Named days</h3>
+      <p class="note">Change from a normal day of the same break role, averaged over 24 hours. Click a bar to see its daily shape.</p>
+      <div id="specialbars"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Break roles</h3>
+      <p class="note">Change from what that weekday would normally do. "3-day" is the length of the break. Only roles that differ from a normal weekend are shown.</p>
+      <div id="rolebars"></div>
+      <h3 id="curvetitle">Daily shape</h3>
+      <div id="curve"></div>
+    </div>
+  </div>
+
+  <h2>5. Which hypothesis wins?</h2>
+  <p><strong>Y1</strong> = Nov 2024 – Oct 2025 (models trained on only 1–2 years), <strong>Y2</strong> = Nov 2025 – Oct 2026 (2–3 years of training, the more realistic test). Holiday days = any day whose break role isn't a normal week, or a named day (about 1 in 8 days). The lower half of the table swaps one ingredient of the final model for an alternative.</p>
+  <div class="card scroll"><table id="score"></table></div>
+
+  <h2>6. How good can this get?</h2>
+  <div class="card" id="floor"></div>
+  <h3>Biggest misses in year 2</h3>
+  <p>Click a row to inspect that week above.</p>
+  <div class="card scroll"><table id="misses"></table></div>
+
+  <h2>7. What's next: forecast through mid-January</h2>
+  <p>The final model fitted on all the data, run forward through Thanksgiving, Christmas and New Year's 2026.</p>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--actual)"></i>Actual (last 2 weeks)</span><span><i style="background:var(--s1)"></i>Forecast</span></div>
+    <div id="forecast"></div>
+  </div>
+
+  <h2>Method notes</h2>
+  <details open><summary>Model form</summary>
+  <p>A log-linear model, one row per half-hour: the forecast is exp(Xβ), so in counts it is a product of multipliers. The final model (L13) minimizes the absolute error in aircraft, Σ w·|y − exp(Xβ)|, plus ridge penalties; steps up to L10 minimize squared error in log(count). Blocks: 336 weekly slots (local clock); a linear trend plus quarterly hinge knots (ridge λ=500) with exponential recency weighting (1-year half-life); 5 annual harmonics; annual × daily-Fourier and annual × weekday (× daily-Fourier) interactions; a DST-mismatch × UTC half-hour block; and holiday blocks: break role × daily Fourier (K=3), named day × daily Fourier, holiday × day offset (±5 days) × daily Fourier, and Christmas-period weekday × daily Fourier; L12 adds Rosh Hashanah, Yom Kippur and Passover on workdays (the holiday, its eve) × daily Fourier (K=1). L13 raises the annual × weekday interaction from 3 to 8 harmonics (its daily-Fourier part stays at 3), and adds one level for each of the first 7 days of a month and one for each of the 7 weeks from 4 before to 2 after Easter week. Holiday blocks share λ=3 (λ=10 up to L10). In every holiday block the constant column is replaced by the holiday sensitivity curve s(t): for each pre-Nov-2024 day, the deviation of its log curve from the same weekday in the surrounding normal weeks, regressed per half-hour on its log daily-total ratio, then smoothed (4 harmonics) and normalized to a count-weighted mean of 1. Break structure includes bridge days (≤2 workdays between a holiday and a weekend). Forecasts are the exponentiated fit, an estimate of the median count.</p><p>The absolute-error fit starts from the log fit. Each pass solves a weighted least-squares problem in log space that linearizes the loss, with row weight ŷ²/max(|e|, 5) and working response Xβ + e/ŷ, and damps the step until the true objective falls. The loss is quadratic within 5 aircraft of the actual, which keeps the steps stable. A row's weight grows with its size, so a busy afternoon half-hour counts far more than an overnight one. Each monthly refit starts from the previous month's coefficients.</p>
+  <p>The joint models (L10–L13) stack the ADS-B Exchange airborne series as extra rows of the same regression. Business jets are the ews cohort (tar1090-db and FAA business jets). Flights are takeoff → next landing of the same airframe within 18 hours; an unpaired takeoff or landing is imputed with the median flight length (89 min). A jet counts in every half-hour its flight overlaps. Shared blocks: weekly profile, season, season × clock, DST and all holiday blocks. ADS-B Exchange-only blocks: a weekly-profile offset (λ=1) and a linear trend with quarterly hinges across its whole range; the adsb.fi trend applies to adsb.fi rows only. ADS-B Exchange rows fade with a 3-year half-life (adsb.fi rows: 1 year). L10 is Huber-robust (4 reweighting passes); in L11–L13 the absolute loss does that job, and an ADS-B Exchange row weighs twice an adsb.fi row. Only adsb.fi rows are scored. The holiday sensitivity curve is estimated from adsb.fi alone. ADS-B Exchange data ends 2026-10-28 14:00 UTC, when its archive started requiring a browser session and the ledger switched to the adsb.fi mirror.</p></details>
+  <details><summary>What didn't help</summary>
+  <p>Re-leveling forecasts toward the last 1–4 weeks' error (misses at the weekly scale barely persist, so last week's level says little about this week's; a replay of weekly median re-leveling with a guard gap gained nothing), nine more months of adsb.fi history from Jan 29, 2023 (coverage was still shifting quickly, and a 1-year half-life gives those rows little weight), European holidays, a separate ski-week flag, extra London/UTC clock curves, weekday-specific growth, rise/fall time-shift terms for holidays, per-holiday break roles, cleaning out half-hours where one network dropped out (both are clean; real outages are rare), and replacing learned break roles with the "remap a holiday to a Sunday" rule. That rule helps on its own but loses to learned roles; in the joint model it wins year 2 and loses year 1. Huber-robust fitting lost with adsb.fi alone but won slightly in the joint log fit. A saturating growth curve scored well in year 2 only because growth happened to slow in 2026. In-sample it fits worse than the bending linear trend, so it wasn't chosen.</p></details>
+  <details><summary>Code</summary>
+  <p><code>model/model.py</code> (features + fitting), <code>model/cal.py</code> (holidays and break structure), <code>research/evaluate.py</code> (runs everything and writes <code>explainer/data.json</code>).</p></details>
+  <p class="note" id="gen"></p>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+(async function () {
+const D = await (await fetch("data.json")).json();
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtPct = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(0) + "%";
+const fmt1 = v => v.toFixed(1);
+const fmt2 = v => v.toFixed(2);
+const tip = document.getElementById("tip");
+const TZ = "America/New_York";
+const start = new Date(D.start).getTime();
+const HALF = 1800e3;
+const N = D.n, NOBS = D.n_obs;
+const dateAt = i => new Date(start + i * HALF);
+const fDate = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const fWk = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
+const fTime = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const fLong = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const localDate = []; for (let i = 0; i < N; i++) localDate.push(fDate.format(dateAt(i)));
+const dayInfo = Object.fromEntries(D.dayinfo.map(d => [d.d, d]));
+const dayStart = {}; localDate.forEach((d, i) => { if (!(d in dayStart)) dayStart[d] = i; });
+const LADDER = D.ladder, KEYS = LADDER.map(l => l.key), FINAL = KEYS[KEYS.length - 1];
+const NAMES = {
+  pre_thanksgiving_fri: "Fri before Thanksgiving week", thanksgiving_eve: "Thanksgiving Eve", thanksgiving: "Thanksgiving", black_friday: "Black Friday", thanksgiving_sat: "Sat after Thanksgiving",
+  thanksgiving_sun: "Sun after Thanksgiving", dec23: "Dec 23", christmas_eve: "Christmas Eve", christmas: "Christmas Day", dec26: "Dec 26", dec27: "Dec 27",
+  dec28: "Dec 28", dec29: "Dec 29", dec30: "Dec 30", nye: "New Year's Eve", new_year: "New Year's Day", jan2: "Jan 2", jan3: "Jan 3",
+  good_friday: "Good Friday", easter_sat: "Holy Saturday", easter: "Easter Sunday", easter_monday: "Easter Monday", mothers_day: "Mother's Day",
+  fathers_day: "Father's Day", jul3: "Jul 3", july4: "July 4", jul5: "Jul 5", halloween: "Halloween", super_bowl: "Super Bowl Sunday", super_bowl_mon: "Monday after Super Bowl",
+  presidents_week_sun: "Sunday after Presidents' week", masters_week: "Masters week (Tue–Sat)", masters_mon: "Monday after the Masters",
+  derby_sun: "Sunday after the Kentucky Derby", monterey_mon: "Monday after Monterey Car Week",
+};
+const HOLNAMES = { new_year: "New Year", mlk: "MLK Day", presidents: "Presidents' Day", easter: "Easter", memorial: "Memorial Day", juneteenth: "Juneteenth",
+  july4: "July 4", labor: "Labor Day", columbus: "Columbus Day", veterans: "Veterans Day", thanksgiving: "Thanksgiving", christmas: "Christmas" };
+function roleShort(r) {
+  const m = r.match(/^(.*)_L(\d)$/); const base = m ? m[1] : r; const L = m ? (m[2] === "4" ? "4+" : m[2]) + "-day" : "";
+  const n = { off_first: "1st day off", off_mid: "middle day off", off_penult: "2nd-last day off", off_last: "last day off", off_single: "single day off",
+    before1: "getaway day", before2: "2 days before", after1: "back to work", after2: "2nd day back" }[base] || base;
+  return L ? `${n} · ${L}` : n;
+}
+function roleName(r) {
+  if (!r) return "";
+  const m = r.match(/^(.*)_L(\d)$/); const base = m ? m[1] : r; const L = m ? m[2] : "";
+  const n = { off_first: "first day off", off_mid: "middle day off", off_penult: "2nd-to-last day off", off_last: "last day off (fly home)",
+    off_single: "single day off", before1: "getaway day", before2: "2 days before break", after1: "back to work", after2: "2nd day back", work_mid: "midweek" }[base] || base;
+  return L ? `${n}, ${L === "4" ? "4+" : L}-day break` : n;
+}
+const NORMAL = ["after1_L2", "after2_L2", "work_mid", "before2_L2", "before1_L2", "off_first_L2", "off_last_L2"];
+function isHolDay(d) { const di = dayInfo[d]; if (!di) return false; const wd = new Date(d + "T12:00Z").getUTCDay(); return di.sp || di.role !== NORMAL[(wd + 6) % 7]; }
+function dayLabel(d) { const di = dayInfo[d]; if (!di) return ""; if (di.sp) return NAMES[di.sp] || di.sp; const wd = new Date(d + "T12:00Z").getUTCDay();
+  if (di.role !== NORMAL[(wd + 6) % 7]) return roleName(di.role); return ""; }
+
+function showTip(ev, head, rows) {
+  tip.replaceChildren();
+  const h = document.createElement("div"); h.className = "h"; h.textContent = head; tip.appendChild(h);
+  for (const [color, val, label] of rows) {
+    const r = document.createElement("div"); r.className = "r";
+    if (color) { const i = document.createElement("i"); i.style.background = color; r.appendChild(i); }
+    const b = document.createElement("b"); b.textContent = val; r.appendChild(b);
+    const s = document.createElement("span"); s.textContent = label; r.appendChild(s); tip.appendChild(r);
+  }
+  tip.style.display = "block";
+  const w = tip.offsetWidth, hgt = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + hgt > innerHeight - 8) y = ev.clientY - hgt - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.display = "none";
+
+function frame(el, height, m = { t: 8, r: 12, b: 26, l: 44 }) {
+  const node = typeof el === "string" ? document.getElementById(el) : el;
+  node.replaceChildren();
+  const W = Math.max(180, node.clientWidth || node.parentNode.clientWidth);
+  const svg = d3.select(node).append("svg").attr("width", W).attr("height", height).attr("viewBox", `0 0 ${W} ${height}`);
+  return { svg, W, H: height, m, iw: W - m.l - m.r, ih: height - m.t - m.b, g: svg.append("g").attr("transform", `translate(${m.l},${m.t})`) };
+}
+function yAxis(f, y, fmt, ticks = 5) {
+  f.g.append("g").attr("class", "grid").call(d3.axisLeft(y).ticks(ticks).tickSize(-f.iw).tickFormat("")).call(g => g.select(".domain").remove());
+  f.g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(ticks).tickFormat(fmt).tickSize(0).tickPadding(6)).call(g => g.select(".domain").remove());
+}
+function xAxis(f, x, fmt, ticks) {
+  const a = d3.axisBottom(x).tickSizeOuter(0).tickSize(4); if (ticks) a.ticks(ticks); if (fmt) a.tickFormat(fmt);
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${f.ih})`).call(a);
+}
+
+// ------------------------------------------------------------------ tiles
+const L = Object.fromEntries(LADDER.map(l => [l.key, l]));
+function renderTiles() {
+  const t = document.getElementById("tiles"); t.replaceChildren();
+  const add = (v, l) => { const d = document.createElement("div"); d.className = "tile"; d.innerHTML = `<div class="v"></div><div class="l"></div>`;
+    d.querySelector(".v").textContent = v; d.querySelector(".l").textContent = l; t.appendChild(d); };
+  add(fmt1(L[FINAL].Y2mae) + " jets", "Final model mean absolute error, year 2, half-hourly, predicted up to a month ahead (" + fmt1(L[FINAL].Y2) + "% WAPE)");
+  add(fmt1(L.L2.Y2mae) + " → " + fmt1(L[FINAL].Y2mae), "Error in jets of the weekday-only model vs the final model");
+  add(fmt1(L.L5.Y2holmae) + " → " + fmt1(L[FINAL].Y2holmae), "Error in jets on holiday-affected days, before vs after holiday modeling");
+  add("+" + (D.fit.growth_per_year * 100).toFixed(1) + "%/yr", "Current growth in jets seen (mostly feeder coverage)");
+}
+
+// ------------------------------------------------------------------ overview
+let selWeekStart = null;
+function renderOverview() {
+  const f = frame("overview", 240);
+  const dates = D.daily.dates.map(d => new Date(d + "T12:00Z"));
+  const x = d3.scaleUtc().domain(d3.extent(dates)).range([0, f.iw]);
+  const y = d3.scaleLinear().domain([0, d3.max(D.daily.y) * 1.05]).range([f.ih, 0]).nice();
+  yAxis(f, y, d3.format(","));
+  xAxis(f, x, null, Math.max(3, Math.floor(f.iw / 110)));
+  const line = (arr) => d3.line().defined((d, i) => arr[i] != null).x((d, i) => x(dates[i])).y((d, i) => y(arr[i]));
+  f.g.append("path").datum(dates).attr("fill", "none").attr("stroke", css("--actual")).attr("stroke-width", 1.2).attr("d", line(D.daily.y));
+  f.g.append("path").datum(dates).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 1.2).attr("opacity", 0.9).attr("d", line(D.daily.p));
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  const ov = f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").style("cursor", "pointer");
+  const bis = d3.bisector(d => d).center;
+  ov.on("pointermove", ev => {
+    const i = bis(dates, x.invert(d3.pointer(ev)[0])); hair.style("display", null).attr("x1", x(dates[i])).attr("x2", x(dates[i]));
+    const rows = [[css("--actual"), d3.format(",.0f")(D.daily.y[i]), "actual"]];
+    if (D.daily.p[i] != null) rows.push([css("--s1"), d3.format(",.0f")(D.daily.p[i]), "model"]);
+    const lab = dayLabel(D.daily.dates[i]); showTip(ev, fLong.format(dates[i]) + (lab ? " · " + lab : ""), rows);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); })
+    .on("click", ev => { const i = bis(dates, x.invert(d3.pointer(ev)[0])); gotoDate(D.daily.dates[i]); document.getElementById("steps").scrollIntoView({ behavior: "smooth" }); });
+}
+
+function renderAdsbx() {
+  const A = D.adsbx; if (!A) return;
+  const f = frame("adsbx", 220);
+  const dx = A.dates.map(d => new Date(d + "T12:00Z"));
+  const fd = D.daily.dates.map(d => new Date(d + "T12:00Z"));
+  const x = d3.scaleUtc().domain([dx[0], d3.max([dx[dx.length - 1], fd[fd.length - 1]])]).range([0, f.iw]);
+  const y = d3.scaleLinear().domain([0, d3.max(A.y) * 1.05]).range([f.ih, 0]).nice();
+  yAxis(f, y, d3.format(",")); xAxis(f, x, null, Math.max(3, Math.floor(f.iw / 90)));
+  const line = (ds, arr) => d3.line().defined((d, i) => arr[i] != null).x((d, i) => x(ds[i])).y((d, i) => y(arr[i]));
+  f.g.append("path").datum(dx).attr("fill", "none").attr("stroke", css("--s2")).attr("stroke-width", 1).attr("d", line(dx, A.y));
+  f.g.append("path").datum(fd).attr("fill", "none").attr("stroke", css("--actual")).attr("stroke-width", 1).attr("d", line(fd, D.daily.y));
+  document.getElementById("adsbxnote").textContent = `Daily mean jets per half-hour, ${A.start} – ${A.end}. Over the last year adsb.fi saw ${(A.ratio_mean * 100).toFixed(0)}% as many jets as ADS-B Exchange counted airborne. ADS-B Exchange's archive closed to automated access in late October 2026, so forecasts are for adsb.fi.`;
+  const g = frame("adsbxratio", 220);
+  const xr = d3.scaleLinear().domain([0, 47.5]).range([0, g.iw]);
+  const yr = d3.scaleLinear().domain([0.5, 1]).range([g.ih, 0]);
+  yAxis(g, yr, d3.format(".0%"), 5);
+  g.g.append("g").attr("class", "axis").attr("transform", `translate(0,${g.ih})`).call(d3.axisBottom(xr).tickValues([0, 12, 24, 36]).tickFormat(v => ["midnight ET", "6am", "noon", "6pm"][v / 12]).tickSize(3));
+  g.g.append("path").attr("d", d3.line().x((v, i) => xr(i)).y(v => yr(v)).curve(d3.curveMonotoneX)(A.ratio)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
+  const hair = g.g.append("line").attr("y1", 0).attr("y2", g.ih).attr("stroke", css("--axis")).style("display", "none");
+  g.g.append("rect").attr("width", g.iw).attr("height", g.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const s = Math.max(0, Math.min(47, Math.round(xr.invert(d3.pointer(ev)[0])))); hair.style("display", null).attr("x1", xr(s)).attr("x2", xr(s));
+    showTip(ev, `${Math.floor(s / 2)}:${s % 2 ? "30" : "00"} ET`, [[css("--s1"), (A.ratio[s] * 100).toFixed(0) + "%", "seen by adsb.fi"]]);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+}
+
+// ------------------------------------------------------------------ ladder explorer
+let step = FINAL;
+function weekStartOf(dateStr) { // Monday on or before date
+  const d = new Date(dateStr + "T12:00Z"); const wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return d.toISOString().slice(0, 10);
+}
+function addDays(s, n) { const d = new Date(s + "T12:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function gotoDate(ds) {
+  let ws = weekStartOf(ds);
+  const first = localDate.find((d, i) => i < NOBS && dayStart[d] !== undefined && D.actual[i] != null);
+  if (!(ws in dayStart)) ws = addDays(ws, 7);
+  selWeekStart = ws; renderWeek();
+}
+const PRESETS = [
+  ["Normal week", "2026-10-12"], ["Thanksgiving '25", "2025-11-24"], ["Christmas '25", "2025-12-22"], ["New Year '26", "2025-12-29"],
+  ["Presidents' Day '26", "2026-02-09"], ["Easter '26", "2026-03-30"], ["Memorial Day '26", "2026-05-18"], ["July 4 '26", "2026-06-29"],
+  ["Labor Day '26", "2026-08-31"], ["Halloween '26", "2026-10-26"],
+];
+function renderSteps() {
+  const s = document.getElementById("steps"); s.replaceChildren();
+  LADDER.forEach(l => {
+    const b = document.createElement("button"); b.setAttribute("aria-pressed", l.key === step);
+    const bb = document.createElement("b"); bb.textContent = fmt1(l.Y2) + "%"; b.appendChild(bb);
+    b.appendChild(document.createTextNode(l.key + " " + l.name.replace(/^\+ /, "")));
+    b.onclick = () => { step = l.key; renderSteps(); renderWeek(); renderLadderBars(); };
+    s.appendChild(b);
+  });
+  const l = L[step]; document.getElementById("stepdesc").textContent = `${l.key} · ${l.name}: ${l.desc}`;
+  document.getElementById("lg-step").textContent = `${l.key} ${l.name.replace(/^\+ /, "")}`;
+  const pi = KEYS.indexOf(step) - 1;
+  document.getElementById("lg-prev").textContent = pi >= 0 ? `${KEYS[pi]} (previous step)` : "—";
+  const p = document.getElementById("presets"); p.replaceChildren();
+  PRESETS.forEach(([n, d]) => { const b = document.createElement("button"); b.className = "pill"; b.textContent = n; b.setAttribute("aria-pressed", selWeekStart === d);
+    b.onclick = () => { selWeekStart = d; renderWeek(); }; p.appendChild(b); });
+}
+function wape(a, p, i0, i1) { let e = 0, s = 0; for (let i = i0; i < i1; i++) if (a[i] != null && p[i] != null) { e += Math.abs(p[i] - a[i]); s += a[i]; } return s ? e / s * 100 : NaN; }
+function renderWeek() {
+  renderSteps();
+  const ws = selWeekStart; const i0 = dayStart[ws]; const we = addDays(ws, 7); const i1 = Math.min(dayStart[we] ?? NOBS, NOBS);
+  const f = frame("week", 300, { t: 22, r: 12, b: 26, l: 44 });
+  const pred = D.preds[step]; const pi = KEYS.indexOf(step) - 1; const prev = pi >= 0 ? D.preds[KEYS[pi]] : null;
+  const idx = d3.range(i0, i1);
+  const x = d3.scaleLinear().domain([i0, i0 + 336]).range([0, f.iw]);
+  const ymax = d3.max(idx, i => Math.max(D.actual[i] ?? 0, pred[i] ?? 0, prev ? prev[i] ?? 0 : 0));
+  const y = d3.scaleLinear().domain([0, ymax * 1.08]).range([f.ih, 0]).nice();
+  for (let k = 0; k < 7; k++) {
+    const ds = addDays(ws, k); const a = dayStart[ds]; if (a === undefined) continue;
+    if (isHolDay(ds)) f.g.append("rect").attr("x", x(a)).attr("width", x(a + 48) - x(a)).attr("y", 0).attr("height", f.ih).attr("fill", css("--band"));
+    f.g.append("line").attr("x1", x(a)).attr("x2", x(a)).attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--grid"));
+    f.g.append("text").attr("x", x(a) + 4).attr("y", f.ih + 16).text(fWk.format(dateAt(a + 24)));
+    const lab = dayLabel(ds); if (lab) f.g.append("text").attr("x", x(a) + 4).attr("y", -8).text(lab.length > 22 ? lab.slice(0, 21) + "…" : lab).style("fill", css("--ink-2"));
+  }
+  yAxis(f, y, d3.format(","));
+  const line = arr => d3.line().defined(i => arr[i] != null).x(i => x(i)).y(i => y(arr[i])).curve(d3.curveMonotoneX);
+  if (prev) f.g.append("path").datum(idx).attr("fill", "none").attr("stroke", css("--s2")).attr("stroke-width", 1.5).attr("opacity", 0.8).attr("d", line(prev));
+  f.g.append("path").datum(idx).attr("fill", "none").attr("stroke", css("--actual")).attr("stroke-width", 2).attr("d", line(D.actual));
+  f.g.append("path").datum(idx).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2).attr("d", line(pred));
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const i = Math.round(x.invert(d3.pointer(ev)[0])); if (i < i0 || i >= i1) return; hair.style("display", null).attr("x1", x(i)).attr("x2", x(i));
+    const rows = [[css("--actual"), D.actual[i] ?? "–", "actual"], [css("--s1"), pred[i] ?? "–", step]];
+    if (prev) rows.push([css("--s2"), prev[i] ?? "–", KEYS[pi]]);
+    showTip(ev, fTime.format(dateAt(i)) + " ET", rows);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+  const e = wape(D.actual, pred, i0, i1), ep = prev ? wape(D.actual, prev, i0, i1) : NaN;
+  const r = document.getElementById("wkreadout"); r.replaceChildren();
+  const b = document.createElement("b"); b.textContent = fmt1(e) + "%"; r.append("Week of " + fLong.format(new Date(ws + "T12:00Z")) + ": error ", b);
+  if (prev) { const s = document.createElement("span"); const d = e - ep; s.textContent = ` (${d <= 0 ? "−" : "+"}${Math.abs(d).toFixed(1)} pts vs ${KEYS[pi]})`; if (d < 0) s.className = "better"; r.append(s); }
+}
+document.getElementById("prevwk").onclick = () => { const w = addDays(selWeekStart, -7); if (w in dayStart) { selWeekStart = w; renderWeek(); } };
+document.getElementById("nextwk").onclick = () => { const w = addDays(selWeekStart, 7); if ((dayStart[w] ?? NOBS) < NOBS - 48) { selWeekStart = w; renderWeek(); } };
+
+function renderLadderBars() {
+  const rows = LADDER; const bh = 22;
+  const f = frame("ladderbars", rows.length * bh + 30, { t: 4, r: 52, b: 22, l: 230 });
+  const x = d3.scaleLinear().domain([0, d3.max(rows, r => r.Y2) * 1.05]).range([0, f.iw]);
+  const y = d3.scaleBand().domain(rows.map(r => r.key)).range([0, rows.length * bh]).paddingInner(0.3);
+  f.g.append("g").attr("class", "grid").attr("transform", `translate(0,${rows.length * bh})`).call(d3.axisBottom(x).ticks(5).tickSize(-rows.length * bh).tickFormat("")).call(g => g.select(".domain").remove());
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${rows.length * bh})`).call(d3.axisBottom(x).ticks(5).tickFormat(d => d + "%").tickSize(0).tickPadding(6)).call(g => g.select(".domain").remove());
+  const bw = Math.min(14, y.bandwidth());
+  rows.forEach(r => {
+    const yy = y(r.key) + (y.bandwidth() - bw) / 2; const w = x(r.Y2);
+    f.g.append("path").attr("d", `M0,${yy}h${w - 4}a4,4 0 0 1 4,4v${bw - 8}a4,4 0 0 1 -4,4h${-(w - 4)}z`)
+      .attr("fill", r.key === step ? css("--s1") : css("--axis")).style("cursor", "pointer")
+      .on("click", () => { step = r.key; renderSteps(); renderWeek(); renderLadderBars(); })
+      .on("pointermove", ev => showTip(ev, r.key + " " + r.name, [[null, fmt2(r.Y2) + "%", "year 2"], [null, fmt2(r.Y2hol) + "%", "holiday days"], [null, fmt2(r.Y2norm) + "%", "normal days"]]))
+      .on("pointerleave", hideTip);
+    f.g.append("text").attr("x", w + 6).attr("y", yy + bw - 3).text(fmt1(r.Y2) + "%").style("fill", css("--ink"));
+    f.g.append("text").attr("x", -8).attr("y", yy + bw - 3).attr("text-anchor", "end").text(r.key + " " + r.name.replace(/^\+ /, "+")).style("fill", r.key === step ? css("--ink") : css("--ink-2"));
+  });
+}
+
+// ------------------------------------------------------------------ ingredients
+function renderProfile() {
+  const el = document.getElementById("profile"); el.replaceChildren();
+  const P = D.fit.profile.map(v => v * D.fit.level_now);
+  const avg = d3.range(48).map(s => d3.mean(d3.range(7), d => P[d * 48 + s]));
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const ymax = d3.max(P) * 1.05;
+  days.forEach((name, d) => {
+    const m = document.createElement("div"); m.className = "m"; const h = document.createElement("h4");
+    const tot = d3.mean(P.slice(d * 48, d * 48 + 48)); h.textContent = `${name} · avg ${d3.format(",.0f")(tot)}`; m.appendChild(h);
+    const box = document.createElement("div"); m.appendChild(box); el.appendChild(m);
+    const f = frame(box, 120, { t: 6, r: 4, b: 18, l: 30 });
+    const x = d3.scaleLinear().domain([0, 47.5]).range([0, f.iw]); const y = d3.scaleLinear().domain([0, ymax]).range([f.ih, 0]).nice();
+    f.g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(3).tickFormat(d3.format("~s")).tickSize(0).tickPadding(4)).call(g => g.select(".domain").remove());
+    f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${f.ih})`).call(d3.axisBottom(x).tickValues([0, 12, 24, 36]).tickFormat(v => ["12a", "6a", "12p", "6p"][v / 12]).tickSize(3));
+    const ln = arr => d3.line().x((v, i) => x(i)).y(v => y(v)).curve(d3.curveMonotoneX)(arr);
+    f.g.append("path").attr("d", ln(avg)).attr("fill", "none").attr("stroke", css("--axis")).attr("stroke-width", 1.5);
+    const mine = P.slice(d * 48, d * 48 + 48);
+    f.g.append("path").attr("d", ln(mine)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
+    const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+    f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+      const s = Math.max(0, Math.min(47, Math.round(x.invert(d3.pointer(ev)[0])))); hair.style("display", null).attr("x1", x(s)).attr("x2", x(s));
+      const hh = Math.floor(s / 2), mm = s % 2 ? "30" : "00";
+      showTip(ev, `${name} ${hh}:${mm} ET`, [[css("--s1"), d3.format(",.0f")(mine[s]), name], [css("--axis"), d3.format(",.0f")(avg[s]), "all-day average"]]);
+    }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+  });
+}
+function simpleLine(id, xs, ys, xscale, yfmt, tipHead, tipLab, height = 200, xfmt = null) {
+  const f = frame(id, height);
+  const x = xscale.range([0, f.iw]); const y = d3.scaleLinear().domain(d3.extent(ys)).range([f.ih, 0]).nice();
+  yAxis(f, y, yfmt, 4); xAxis(f, x, xfmt, Math.max(3, Math.floor(f.iw / 90)));
+  f.g.append("path").attr("d", d3.line().x((v, i) => x(xs[i])).y(v => y(v))(ys)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  const bis = d3.bisector(d => d).center;
+  f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const i = bis(xs, x.invert(d3.pointer(ev)[0])); hair.style("display", null).attr("x1", x(xs[i])).attr("x2", x(xs[i]));
+    showTip(ev, tipHead(xs[i]), [[css("--s1"), yfmt(ys[i]), tipLab]]);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+  return f;
+}
+function renderGrowth() {
+  const xs = D.fit.trend.dates.map(d => new Date(d + "T12:00Z")); const ys = D.fit.trend.v;
+  const lastObs = new Date(D.last_obs);
+  const f = simpleLine("growth", xs, ys, d3.scaleUtc().domain(d3.extent(xs)), v => "×" + v.toFixed(2), d => fLong.format(d), "growth vs Oct 2023");
+  const x = d3.scaleUtc().domain(d3.extent(xs)).range([0, f.iw]);
+  f.g.append("rect").attr("x", x(lastObs)).attr("width", f.iw - x(lastObs)).attr("y", 0).attr("height", f.ih).attr("fill", css("--wash")).lower();
+  f.g.append("text").attr("x", x(lastObs) - 4).attr("y", 12).attr("text-anchor", "end").text("forecast →");
+  document.getElementById("growthnote").textContent = `Since Oct 2023 the number of jets seen has grown about ${((ys[xs.findIndex(d => d >= lastObs)] - 1) * 100).toFixed(0)}%. That is mostly more receivers, not more flying. Growth is currently about ${(D.fit.growth_per_year * 100).toFixed(1)}%/yr. The trend can bend every quarter, and recent data counts more, because growth was faster in 2025 than in 2026.`;
+}
+function renderSeason() {
+  const xs = d3.range(1, 367); const base = new Date(Date.UTC(2025, 0, 1));
+  simpleLine("season", xs.map(d => new Date(base.getTime() + (d - 1) * 864e5)), D.fit.season, d3.scaleUtc().domain([base, new Date(Date.UTC(2025, 11, 31))]),
+    v => "×" + v.toFixed(2), d => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), "season multiplier", 200, d3.utcFormat("%b"));
+}
+function renderHeat() {
+  const M = D.fit.inter; // 12 x 48
+  const f = frame("heat", 250, { t: 6, r: 12, b: 26, l: 40 });
+  const x = d3.scaleBand().domain(d3.range(48)).range([0, f.iw]).paddingInner(0.04);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const y = d3.scaleBand().domain(d3.range(12)).range([0, f.ih]).paddingInner(0.06);
+  const ext = d3.max(M.flat(), v => Math.abs(Math.log(v)));
+  const col = d3.scaleLinear().domain([-ext, 0, ext]).range([css("--div-neg"), css("--div-mid"), css("--div-pos")]).interpolate(d3.interpolateLab);
+  M.forEach((row, mi) => row.forEach((v, s) => {
+    f.g.append("rect").attr("x", x(s)).attr("y", y(mi)).attr("width", x.bandwidth()).attr("height", y.bandwidth()).attr("rx", 1.5).attr("fill", col(Math.log(v)))
+      .on("pointermove", function (ev) { d3.select(this).attr("stroke", css("--ink")).attr("stroke-width", 1); showTip(ev, `${months[mi]}, ${Math.floor(s / 2)}:${s % 2 ? "30" : "00"} ET (${(Math.floor(s / 2) + 5) % 24}:${s % 2 ? "30" : "00"} UTC in winter)`, [[null, fmtPct((v - 1) * 100), "vs. rest of model"]]); })
+      .on("pointerleave", function () { d3.select(this).attr("stroke", null); hideTip(); });
+  }));
+  f.g.append("g").attr("class", "axis").call(d3.axisLeft(y).tickFormat(i => months[i]).tickSize(0).tickPadding(4)).call(g => g.select(".domain").remove());
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${f.ih})`).call(d3.axisBottom(x).tickValues([0, 12, 24, 36]).tickFormat(v => ["midnight ET", "6am", "noon", "6pm"][v / 12]).tickSize(3)).call(g => g.select(".domain").remove());
+}
+
+// ------------------------------------------------------------------ holidays
+function renderCal() {
+  const el = document.getElementById("cal"); el.replaceChildren();
+  const cell = (cls, txt, sub) => { const d = document.createElement("div"); d.className = cls; d.textContent = txt; if (sub) { const s = document.createElement("small"); s.textContent = sub; d.appendChild(s); } el.appendChild(d); };
+  const W = { w: ["work", "work"], g: ["getaway", "getaway"], o: ["off", "day off"], h: ["home", "fly home"], b: ["back", "back to work"] };
+  const rows = [
+    ["", ["Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"].map(d => ["hd", d])],
+    ["Normal weekend", "w w g o h b w w w"],
+    ["Memorial Day (Mon)", "w w g o o h b w w"],
+    ["July 4 on a Thursday", "w g o o o h b w w"],
+    ["Thanksgiving (Thu)", "g o o o h b w w w", ["Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]],
+  ];
+  const lab = t => { const d = document.createElement("div"); d.className = "lab"; d.textContent = t; el.appendChild(d); };
+  lab(""); rows[0][1].forEach(([c, t]) => cell(c, t));
+  rows.slice(1).forEach(([name, pat]) => { lab(name); pat.split(" ").forEach(k => cell(W[k][0], W[k][1])); });
+  const n = document.createElement("div"); n.className = "lab"; n.style.gridColumn = "1 / -1"; n.style.fontSize = "11px"; n.style.color = "var(--muted)";
+  n.textContent = "July 4 on a Thursday: most people also take the Friday off (a bridge day), so the break runs Thursday–Sunday. Thanksgiving week shown starting on the Wednesday getaway day.";
+  el.appendChild(n);
+}
+let curveSel = null;
+function divBars(id, items, onclick) {
+  const bh = 20;
+  const f = frame(id, items.length * bh + 26, { t: 4, r: 44, b: 22, l: 160 });
+  const lo = Math.min(0, d3.min(items, d => d.v)), hi = Math.max(0, d3.max(items, d => d.v)), pad = (hi - lo) * 0.16;
+  const x = d3.scaleLinear().domain([lo - (lo < 0 ? pad : 0), hi + (hi > 0 ? pad : 0)]).range([0, f.iw]);
+  const y = d3.scaleBand().domain(items.map(d => d.k)).range([0, items.length * bh]).paddingInner(0.3);
+  f.g.append("g").attr("class", "grid").attr("transform", `translate(0,${items.length * bh})`).call(d3.axisBottom(x).ticks(5).tickSize(-items.length * bh).tickFormat("")).call(g => g.select(".domain").remove());
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${items.length * bh})`).call(d3.axisBottom(x).ticks(5).tickFormat(v => (v > 0 ? "+" : "") + v + "%").tickSize(0).tickPadding(6)).call(g => g.select(".domain").remove());
+  f.g.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 0).attr("y2", items.length * bh).attr("stroke", css("--axis"));
+  const bw = Math.min(12, y.bandwidth());
+  items.forEach(d => {
+    const yy = y(d.k) + (y.bandwidth() - bw) / 2, x0 = x(0), x1 = x(d.v), w = Math.abs(x1 - x0), r = Math.min(4, w);
+    const path = d.v >= 0 ? `M${x0},${yy}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${bw - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${-(w - r)}z`
+      : `M${x0},${yy}h${-(w - r)}a${r},${r} 0 0 0 ${-r},${r}v${bw - 2 * r}a${r},${r} 0 0 0 ${r},${r}h${w - r}z`;
+    f.g.append("path").attr("d", path).attr("fill", d.v >= 0 ? css("--div-pos") : css("--div-neg")).attr("opacity", curveSel === d.k ? 1 : 0.85)
+      .attr("stroke", curveSel === d.k ? css("--ink") : null).style("cursor", "pointer")
+      .on("click", () => onclick(d)).on("pointermove", ev => showTip(ev, d.label, [[null, fmtPct(d.v), "avg over the day"], ...(d.n != null ? [[null, d.n, "days in data"]] : [])])).on("pointerleave", hideTip);
+    f.g.append("rect").attr("x", 0).attr("y", y(d.k)).attr("width", f.iw).attr("height", y.bandwidth()).attr("fill", "transparent").style("cursor", "pointer")
+      .on("click", () => onclick(d)).on("pointermove", ev => showTip(ev, d.label, [[null, fmtPct(d.v), "avg over the day"]])).on("pointerleave", hideTip).lower();
+    f.g.append("text").attr("x", -8).attr("y", yy + bw - 2).attr("text-anchor", "end").text(d.label.length > 26 ? d.label.slice(0, 25) + "…" : d.label).style("fill", css("--ink-2"));
+    f.g.append("text").attr("x", d.v >= 0 ? x1 + 4 : x1 - 4).attr("text-anchor", d.v >= 0 ? "start" : "end").attr("y", yy + bw - 2).text(fmtPct(d.v)).style("fill", css("--ink"));
+  });
+}
+function renderHolBars() {
+  const sp = Object.entries(D.fit.special).map(([k, v]) => ({ k, v: (v.mult - 1) * 100, label: NAMES[k] || k, curve: v.curve })).sort((a, b) => a.v - b.v);
+  const ro = Object.entries(D.fit.roles).filter(([k, v]) => v.n > 0).map(([k, v]) => ({ k, v: (v.mult - 1) * 100, label: roleShort(k), full: roleName(k), curve: v.curve, n: v.n })).sort((a, b) => a.v - b.v);
+  const click = d => { curveSel = d.k; renderHolBars(); renderCurve(d); };
+  divBars("specialbars", sp, click); divBars("rolebars", ro, click);
+  if (!curveSel) { const d = sp.find(s => s.k === "thanksgiving_sun") || sp[0]; curveSel = d.k; renderHolBars(); renderCurve(d); }
+}
+function renderSens() {
+  if (!D.fit.sens) return;
+  const ys = D.fit.sens;
+  const f = frame("sens", 170, { t: 8, r: 12, b: 24, l: 44 });
+  const x = d3.scaleLinear().domain([0, 47.5]).range([0, f.iw]);
+  const y = d3.scaleLinear().domain([0, d3.max(ys) * 1.1]).range([f.ih, 0]).nice();
+  yAxis(f, y, v => "×" + v.toFixed(1), 4);
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${f.ih})`).call(d3.axisBottom(x).tickValues([0, 12, 24, 36]).tickFormat(v => ["midnight ET", "6am", "noon", "6pm"][v / 12]).tickSize(3));
+  f.g.append("line").attr("x1", 0).attr("x2", f.iw).attr("y1", y(1)).attr("y2", y(1)).attr("stroke", css("--axis")).attr("stroke-dasharray", "3 3");
+  f.g.append("path").attr("d", d3.line().x((v, i) => x(i)).y(v => y(v)).curve(d3.curveMonotoneX)(ys)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const s = Math.max(0, Math.min(47, Math.round(x.invert(d3.pointer(ev)[0])))); hair.style("display", null).attr("x1", x(s)).attr("x2", x(s));
+    showTip(ev, `${Math.floor(s / 2)}:${s % 2 ? "30" : "00"} ET`, [[css("--s1"), "×" + ys[s].toFixed(2), "of the day's holiday change"]]);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+}
+function renderCurve(d) {
+  document.getElementById("curvetitle").textContent = "Daily shape: " + (d.full || d.label);
+  const f = frame("curve", 170, { t: 8, r: 12, b: 24, l: 44 });
+  const x = d3.scaleLinear().domain([0, 47.5]).range([0, f.iw]);
+  const ys = d.curve.map(v => (v - 1) * 100);
+  const ext = Math.max(10, d3.max(ys, Math.abs)) * 1.1;
+  const y = d3.scaleLinear().domain([-ext, ext]).range([f.ih, 0]).nice();
+  yAxis(f, y, v => (v > 0 ? "+" : "") + v + "%", 4);
+  f.g.append("g").attr("class", "axis").attr("transform", `translate(0,${f.ih})`).call(d3.axisBottom(x).tickValues([0, 12, 24, 36]).tickFormat(v => ["midnight ET", "6am", "noon", "6pm"][v / 12]).tickSize(3));
+  f.g.append("line").attr("x1", 0).attr("x2", f.iw).attr("y1", y(0)).attr("y2", y(0)).attr("stroke", css("--axis"));
+  f.g.append("path").attr("d", d3.area().x((v, i) => x(i)).y0(y(0)).y1(v => y(v)).curve(d3.curveMonotoneX)(ys)).attr("fill", css("--wash"));
+  f.g.append("path").attr("d", d3.line().x((v, i) => x(i)).y(v => y(v)).curve(d3.curveMonotoneX)(ys)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const s = Math.max(0, Math.min(47, Math.round(x.invert(d3.pointer(ev)[0])))); hair.style("display", null).attr("x1", x(s)).attr("x2", x(s));
+    showTip(ev, `${Math.floor(s / 2)}:${s % 2 ? "30" : "00"} ET`, [[css("--s1"), fmtPct(ys[s]), d.label]]);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+}
+
+// ------------------------------------------------------------------ scoreboard
+function renderScore() {
+  const t = document.getElementById("score"); t.replaceChildren();
+  const hd = t.insertRow(); ["Hypothesis", "Y1 jets", "Y2 jets", "Y1", "Y2", "Y2 holiday days", "Y2 normal days", "Y2 daily totals", "Y2 bias"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (!i) th.className = "l"; hd.appendChild(th); });
+  const maxY2 = d3.max([...LADDER, ...D.alternatives], r => r.Y2);
+  const best = d3.min(LADDER, r => r.Y2);
+  const add = (name, r, cls) => {
+    const tr = t.insertRow(); if (cls) tr.className = cls;
+    const c0 = tr.insertCell(); c0.textContent = name;
+    [r.Y1mae, r.Y2mae].forEach(v => { tr.insertCell().textContent = fmt2(v); });
+    [r.Y1, r.Y2, r.Y2hol, r.Y2norm, r.Y2day].forEach((v, i) => { const c = tr.insertCell(); c.textContent = fmt2(v) + "%";
+      if (i === 1) { const b = document.createElement("span"); b.className = "bar"; b.style.width = (v / maxY2 * 40) + "px"; c.appendChild(b); } });
+    const cb = tr.insertCell(); cb.textContent = (r.Y2bias >= 0 ? "+" : "−") + Math.abs(r.Y2bias).toFixed(1) + "%";
+  };
+  const grp = txt => { const tr = t.insertRow(); tr.className = "grp"; const c = tr.insertCell(); c.colSpan = 9; c.textContent = txt; };
+  grp("The ladder (each step adds to the one above)");
+  LADDER.forEach(r => add(r.key + "  " + r.name, r, r.key === FINAL ? "win" : ""));
+  let g = null;
+  D.alternatives.forEach(r => { if (r.group !== g) { g = r.group; grp("Alternatives to the final model: " + g.toLowerCase()); } add(r.name, r, ""); });
+}
+
+// ------------------------------------------------------------------ floor + misses
+function renderFloor() {
+  const el = document.getElementById("floor"); el.replaceChildren();
+  const p = (html) => { const e = document.createElement("p"); e.innerHTML = html; el.appendChild(e); };
+  const fin = L[FINAL];
+  p(`<strong>${fmt1(fin.Y2mae)} jets</strong> (${fmt1(fin.Y2)}%) half-hourly error, year 2, refit monthly, predicting up to a month ahead. Refit <strong>weekly</strong> it is <strong>${fmt1(D.weekly_refit.Y2mae)} jets</strong> (${fmt1(D.weekly_refit.Y2)}%).`);
+  p(`Daily totals are off by <strong>${fmt1(fin.Y2day)}%</strong> on average. Even a model that somehow knew <em>each day's true average level</em> would still be off by <strong>${fmt1(D.oracle.Y2)}%</strong> per half-hour. So roughly ${Math.round(100 * D.oracle.Y2 / fin.Y2)}% of the remaining error lives <em>within</em> days. Very little of it is counting noise: the jitter from one half-hour to the next accounts for only about ${fmt1(D.noise.jitter)} jets, and a miss persists (its correlation with the miss half an hour later is ${D.noise.acf1.toFixed(2)}, four hours later ${D.noise.acf8.toFixed(2)}). Most of it is the shape of the day bending for hours at a time, separately in each region: split by region, the half-hourly misses of US East, US Central, US West and Europe are nearly unrelated, while their daily misses move together. The day-to-day part is variation no calendar can see: storms, one-off events (the inauguration, the airline cuts during the November 2025 shutdown), conferences, outages in the feeder network. Same-half-hour airliner and other traffic in each region, which moves with weather and coverage, explains little of it (see the alternatives).`);
+  p(`The final model over-predicts year 2 by about ${fmt1(fin.Y2bias)}% overall, against ${fmt1(L.L10.Y2bias)}% for the log fit (L10). Minimizing absolute error barely changes the average error, which sits close to the noise floor, but it removes most of that bias. This matters for spotting unusual traffic, because a baseline that runs high hides real excess. The rest is that growth slowed in 2026, and that a median-style forecast sits above the mean when the misses are mostly downward (bad-weather days, outages).`);
+  p(`For reference, fitting the final model to all the data in-sample gives ${fmt1(D.insample)}%. The out-of-sample error is only about ${fmt1(fin.Y2 - D.insample)} points worse, so the model isn't overfitting much.`);
+}
+function renderMisses() {
+  const t = document.getElementById("misses"); t.replaceChildren();
+  const rows = D.daily.dates.map((d, i) => ({ d, y: D.daily.y[i], p: D.daily.p[i] })).filter(r => r.p != null && r.d >= "2025-11-01" && r.d < D.last_obs.slice(0, 10))
+    .map(r => ({ ...r, e: (r.p - r.y) / r.y * 100 })).sort((a, b) => Math.abs(b.e) - Math.abs(a.e)).slice(0, 12);
+  const hd = t.insertRow(); ["Date", "What", "Actual", "Model", "Error"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i < 2) th.className = "l"; hd.appendChild(th); });
+  rows.forEach(r => {
+    const tr = t.insertRow(); tr.style.cursor = "pointer"; tr.onclick = () => { gotoDate(r.d); document.getElementById("steps").scrollIntoView({ behavior: "smooth" }); };
+    const c = (v, l) => { const x = tr.insertCell(); x.textContent = v; if (l) x.className = "l"; };
+    c(fLong.format(new Date(r.d + "T12:00Z")), 1); c(dayLabel(r.d) || "", 1); c(d3.format(",.0f")(r.y)); c(d3.format(",.0f")(r.p)); c((r.e >= 0 ? "+" : "−") + Math.abs(r.e).toFixed(0) + "%");
+  });
+}
+function renderForecast() {
+  const f = frame("forecast", 260, { t: 8, r: 12, b: 26, l: 44 });
+  const a0 = Math.max(0, NOBS - 14 * 48); const idxA = d3.range(a0, NOBS); const idxF = d3.range(NOBS, N);
+  const fc = i => D.forecast[i - NOBS];
+  const x = d3.scaleUtc().domain([dateAt(a0), dateAt(N - 1)]).range([0, f.iw]);
+  const y = d3.scaleLinear().domain([0, d3.max([...idxA.map(i => D.actual[i]), ...idxF.map(fc)]) * 1.05]).range([f.ih, 0]).nice();
+  yAxis(f, y, d3.format(","));
+  xAxis(f, x, null, Math.max(3, Math.floor(f.iw / 100)));
+  ["2026-11-26", "2026-12-25", "2027-01-01"].forEach((d, k) => { const i = dayStart[d]; if (i === undefined) return; f.g.append("rect").attr("x", x(dateAt(i))).attr("width", x(dateAt(i + 48)) - x(dateAt(i))).attr("y", 0).attr("height", f.ih).attr("fill", css("--band"));
+    f.g.append("text").attr("x", x(dateAt(i + 24))).attr("y", 12).attr("text-anchor", "middle").text(["Thanksgiving", "Christmas", "New Year"][k]); });
+  f.g.append("path").attr("d", d3.line().defined(i => D.actual[i] != null).x(i => x(dateAt(i))).y(i => y(D.actual[i]))(idxA)).attr("fill", "none").attr("stroke", css("--actual")).attr("stroke-width", 1.2);
+  f.g.append("path").attr("d", d3.line().x(i => x(dateAt(i))).y(i => y(fc(i)))(idxF)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 1.2);
+  const hair = f.g.append("line").attr("y1", 0).attr("y2", f.ih).attr("stroke", css("--axis")).style("display", "none");
+  f.g.append("rect").attr("width", f.iw).attr("height", f.ih).attr("fill", "transparent").on("pointermove", ev => {
+    const i = Math.round((x.invert(d3.pointer(ev)[0]).getTime() - start) / HALF); if (i < a0 || i >= N) return;
+    hair.style("display", null).attr("x1", x(dateAt(i))).attr("x2", x(dateAt(i)));
+    const lab = dayLabel(localDate[i]);
+    showTip(ev, fTime.format(dateAt(i)) + " ET" + (lab ? " · " + lab : ""), i < NOBS ? [[css("--actual"), D.actual[i], "actual"]] : [[css("--s1"), fc(i), "forecast"]]);
+  }).on("pointerleave", () => { hair.style("display", "none"); hideTip(); });
+}
+
+function renderAll() {
+  renderTiles(); renderOverview(); renderAdsbx(); renderWeek(); renderLadderBars(); renderProfile(); renderGrowth(); renderSeason(); renderHeat();
+  renderCal(); renderSens(); renderHolBars(); renderScore(); renderFloor(); renderMisses(); renderForecast();
+  document.getElementById("gen").textContent = `Data through ${fTime.format(new Date(D.last_obs))} ET · generated ${D.generated}`;
+}
+selWeekStart = "2025-11-24";
+renderAll();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderAll, 150); });
+document.getElementById("theme").onclick = () => {
+  const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark"; renderAll();
+};
+})();
+</script>
+</body>
+</html>

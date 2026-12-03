@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jet Timeline</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --actual: #2a78d6; --pred: #eb6834;
+  --div-pos: #e34948; --div-neg: #2a78d6;
+  --wash: rgba(42,120,214,0.10); --shade: rgba(11,11,11,0.035); --region: rgba(11,11,11,0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --actual: #3987e5; --pred: #d95926;
+    --div-pos: #e66767; --div-neg: #3987e5;
+    --wash: rgba(57,135,229,0.14); --shade: rgba(255,255,255,0.035); --region: rgba(255,255,255,0.055);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --actual: #3987e5; --pred: #d95926;
+  --div-pos: #e66767; --div-neg: #3987e5;
+  --wash: rgba(57,135,229,0.14); --shade: rgba(255,255,255,0.035); --region: rgba(255,255,255,0.055);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 80px; }
+a { color: var(--actual); }
+.back { font-size: 14px; margin: 0 0 12px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 40px 0 8px; }
+p { margin: 8px 0 12px; color: var(--ink-2); max-width: 78ch; }
+p strong { color: var(--ink); }
+.lede { font-size: 17px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 20px 0 12px; }
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.group > span { font-size: 13px; color: var(--muted); margin-right: 2px; }
+button.pill { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+button.pill:hover { background: var(--wash); }
+button.pill[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+button.pill:focus-visible, canvas:focus-visible { outline: 2px solid var(--actual); outline-offset: 2px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-width: 0; }
+.tile .v { font-size: 22px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile .l { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile .v { font-size: 18px; } }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 12px 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin: 0 4px 6px; }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.legend i.line { width: 18px; height: 2px; border-radius: 1px; }
+.legend i.box { width: 10px; height: 10px; border-radius: 2px; }
+#plot { position: relative; }
+#cv { display: block; width: 100%; cursor: grab; touch-action: none; }
+#cv:active { cursor: grabbing; }
+#ov { display: block; width: 100%; margin-top: 4px; }
+#ov .selection { fill: var(--wash); stroke: var(--actual); stroke-width: 1; shape-rendering: crispEdges; }
+#ov .handle { fill: transparent; }
+.hint { font-size: 12.5px; color: var(--muted); margin: 6px 4px 2px; max-width: none; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 13px; min-width: 190px; display: none; z-index: 2; }
+.tip .h { color: var(--ink-2); margin-bottom: 4px; }
+.tip .nd { color: var(--ink); font-weight: 600; margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 8px; line-height: 1.6; }
+.tip .r i { width: 14px; height: 2px; border-radius: 1px; flex: none; }
+.tip .r b { font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.tip .r span { color: var(--ink-2); }
+details { margin: 16px 0; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+table { border-collapse: collapse; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; width: 100%; max-width: 760px; }
+th, td { text-align: right; padding: 3px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 600; }
+td:first-child, th:first-child, td:nth-child(2), th:nth-child(2) { text-align: left; }
+.tblwrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <p class="back"><a href="index.html">← Business Jet Baseline</a></p>
+  <h1>Actual vs predicted, every half-hour</h1>
+  <p class="lede">The number of business jets adsb.fi saw in each 30-minute window since Oct 30, 2023, against the
+    model's prediction. The lower row is the deviation: actual minus predicted. Red means more jets than predicted,
+    which is the kind of excess the early-warning system watches for.</p>
+
+  <div class="controls">
+    <div class="group" role="group" aria-label="Range"><span>Range</span>
+      <button class="pill" data-span="all">All</button>
+      <button class="pill" data-span="365">1Y</button>
+      <button class="pill" data-span="91">3M</button>
+      <button class="pill" data-span="30">1M</button>
+      <button class="pill" data-span="7">1W</button>
+      <button class="pill" data-span="2">2D</button>
+    </div>
+    <div class="group" role="group" aria-label="Jump to"><span>Jump to</span>
+      <button class="pill" data-jump="2024-11-15,2024-12-04">Thanksgiving '24</button>
+      <button class="pill" data-jump="2025-11-14,2025-12-03">Thanksgiving '25</button>
+      <button class="pill" data-jump="2025-12-15,2026-01-07">Christmas '25</button>
+      <button class="pill" data-jump="latest">Latest</button>
+    </div>
+    <div class="group" role="group" aria-label="Prediction"><span>Prediction</span>
+      <button class="pill" data-mode="oos" aria-pressed="true">Out of sample</button>
+      <button class="pill" data-mode="ins" aria-pressed="false">In sample</button>
+    </div>
+    <div class="group" role="group" aria-label="Deviation unit"><span>Deviation in</span>
+      <button class="pill" data-unit="jets" aria-pressed="true">jets</button>
+      <button class="pill" data-unit="pct" aria-pressed="false">%</button>
+    </div>
+  </div>
+
+  <div class="tiles" aria-live="polite">
+    <div class="tile"><div class="v" id="tRange">–</div><div class="l" id="tRangeL">in view</div></div>
+    <div class="tile"><div class="v" id="tMae">–</div><div class="l">mean absolute error, jets per half-hour</div></div>
+    <div class="tile"><div class="v" id="tBias">–</div><div class="l">mean deviation, jets per half-hour</div></div>
+    <div class="tile"><div class="v" id="tTot">–</div><div class="l">total deviation: all jets in view vs predicted</div></div>
+  </div>
+
+  <div class="card">
+    <div class="legend">
+      <span><i class="line" style="background:var(--actual)"></i>Actual</span>
+      <span><i class="line" style="background:var(--pred)"></i>Predicted</span>
+      <span><i class="box" style="background:var(--div-pos)"></i>More jets than predicted</span>
+      <span><i class="box" style="background:var(--div-neg)"></i>Fewer jets than predicted</span>
+    </div>
+    <div id="plot">
+      <canvas id="cv" tabindex="0" role="img" aria-label="Actual and predicted business jets per half-hour, with the deviation below. Use arrow keys to pan and plus or minus to zoom."></canvas>
+      <div class="tip" id="tip"></div>
+    </div>
+    <svg id="ov" aria-label="Overview of the whole history; drag to choose the range in view"></svg>
+    <p class="hint">Scroll or pinch to zoom, drag to pan, shift-scroll or swipe sideways to move through time,
+      double-click to zoom in. Drag across the strip at the bottom to jump. Keys: ← → pan, + − zoom, 0 shows everything.</p>
+  </div>
+
+  <details id="tbl">
+    <summary>Daily values in view</summary>
+    <div class="tblwrap" id="tblBody"></div>
+  </details>
+
+  <h2>What you're looking at</h2>
+  <p><strong>Out of sample</strong> is the honest view. On the 1st of every month from January 2024 on, the final
+    model is refit using only data from before that day, and predicts that month. It learns from adsb.fi and from
+    ADS-B Exchange's record back to 2020. The latest refit, on data before Nov 1, 2026, carries on as the forecast
+    through mid-January. November and December 2023 have no earlier refit, so they show the in-sample fit, shaded.</p>
+  <p><strong>In sample</strong> is a single fit on all the data. It has seen every day it predicts, so its deviations
+    are smaller, and they show what the model's form can't capture even in hindsight.</p>
+  <p>Times are New York wall-clock time, the clock the model's weekly profile uses. Zoomed out, each point is the
+    mean over an hour, a few hours, a day or a week, and the tooltip says which. The tiles always use every half-hour
+    in view. The data comes from <code>research/export_timeline.py</code>.</p>
+</main>
+
+<script>
+(async function () {
+const D = await (await fetch("timeline.json")).json();
+const NAMES = {
+  pre_thanksgiving_fri: "Fri before Thanksgiving week", thanksgiving_eve: "Thanksgiving Eve", thanksgiving: "Thanksgiving", black_friday: "Black Friday", thanksgiving_sat: "Sat after Thanksgiving",
+  thanksgiving_sun: "Sun after Thanksgiving", dec23: "Dec 23", christmas_eve: "Christmas Eve", christmas: "Christmas Day", dec26: "Dec 26", dec27: "Dec 27",
+  dec28: "Dec 28", dec29: "Dec 29", dec30: "Dec 30", nye: "New Year's Eve", new_year: "New Year's Day", jan2: "Jan 2", jan3: "Jan 3",
+  good_friday: "Good Friday", easter_sat: "Holy Saturday", easter: "Easter Sunday", easter_monday: "Easter Monday", mothers_day: "Mother's Day",
+  fathers_day: "Father's Day", jul3: "Jul 3", july4: "July 4", jul5: "Jul 5", halloween: "Halloween", super_bowl: "Super Bowl Sunday", super_bowl_mon: "Monday after Super Bowl",
+};
+const HOLNAMES = { new_year: "New Year", mlk: "MLK Day", presidents: "Presidents' Day", easter: "Easter", memorial: "Memorial Day", juneteenth: "Juneteenth",
+  july4: "July 4", labor: "Labor Day", columbus: "Columbus Day", veterans: "Veterans Day", thanksgiving: "Thanksgiving", christmas: "Christmas" };
+
+// ------------------------------------------------------------------ data
+// x positions are New York wall-clock time encoded as UTC milliseconds, so d3's UTC scales label NY time
+const n = D.n, STEP = D.step_min * 60000, T0 = Date.parse(D.t0), DAY = 864e5, HOUR = 36e5;
+const wall = new Float64Array(n);
+for (let i = 0, oi = 0; i < n; i++) {
+  while (oi + 1 < D.off.length && D.off[oi + 1][0] <= i) oi++;
+  wall[i] = T0 + i * STEP + D.off[oi][1] * 60000;
+  if (i && wall[i] < wall[i - 1]) wall[i] = wall[i - 1];  // repeated hour when DST ends
+}
+const num = v => (v == null ? NaN : v);
+const A = Float64Array.from(D.actual, num), OOS = Float64Array.from(D.oos, num), INS = Float64Array.from(D.ins, num);
+const LAST = D.last_obs, OOS0 = D.oos_start;
+const dayName = {};
+for (const r of D.days) {
+  const names = [];
+  if (r.sp && NAMES[r.sp]) names.push(NAMES[r.sp]);
+  if (r.hol && HOLNAMES[r.hol] && !names.some(s => s.startsWith(HOLNAMES[r.hol]))) names.push(HOLNAMES[r.hol]);
+  if (names.length) dayName[Date.parse(r.d + "T00:00:00Z")] = names.join(" · ");
+}
+
+const state = { mode: "oos", unit: "jets" };
+let P, DEV, LEVELS, cum;
+// minPx: narrowest bin each level may use. Fewer than ~8 bins per day alias the daily cycle into a
+// sawtooth, so 3-hour bins need room and there is no 6-hour level: past that it is daily means.
+const LEVEL_DEF = [
+  { W: STEP, shift: 0, name: "30m", minPx: 1.6 }, { W: HOUR, shift: 0, name: "1h", minPx: 1.2 },
+  { W: 3 * HOUR, shift: 0, name: "3h", minPx: 4 }, { W: DAY, shift: 0, name: "day", minPx: 1.6 },
+  { W: 7 * DAY, shift: 3 * DAY, name: "week", minPx: 0 },  // weeks start Monday
+];
+
+function buildLevel({ W, shift, name, minPx }) {
+  const st = [], x0 = [], am = [], pm = [], pf = [], dm = [], dp = [], oc = [];
+  let i = 0;
+  while (i < n) {
+    const key = Math.floor((wall[i] + shift) / W);
+    let j = i, sa = 0, ca = 0, sp = 0, sd = 0, spp = 0;
+    while (j < n && Math.floor((wall[j] + shift) / W) === key) {
+      const a = A[j], p = P[j];
+      sp += p;
+      if (a === a) { sa += a; ca++; sd += a - p; spp += p; }
+      j++;
+    }
+    st.push(i); x0.push(key * W - shift);
+    // a bin cut short by the data's start or end, or by an outage: both means use the observed half-hours only
+    am.push(ca ? sa / ca : NaN); pm.push(ca && ca < j - i ? spp / ca : sp / (j - i)); pf.push(sp / (j - i));
+    dm.push(ca ? sd / ca : NaN); dp.push(ca ? 100 * sd / spp : NaN); oc.push(ca);
+    i = j;
+  }
+  st.push(n);
+  return { W, name, minPx, st: Int32Array.from(st), x0: Float64Array.from(x0), am: Float64Array.from(am), pm: Float64Array.from(pm), pf: Float64Array.from(pf),
+           dm: Float64Array.from(dm), dp: Float64Array.from(dp), oc: Int32Array.from(oc) };
+}
+
+function rebuild() {
+  P = new Float64Array(n); DEV = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    P[i] = state.mode === "oos" && i >= OOS0 ? OOS[i] : INS[i];
+    DEV[i] = A[i] - P[i];
+  }
+  LEVELS = LEVEL_DEF.map(buildLevel);
+  // prefix sums over observed half-hours, for the window statistics
+  cum = { abs: new Float64Array(n + 1), dev: new Float64Array(n + 1), p: new Float64Array(n + 1), a: new Float64Array(n + 1), c: new Float64Array(n + 1) };
+  for (let i = 0; i < n; i++) {
+    const ok = A[i] === A[i];
+    cum.abs[i + 1] = cum.abs[i] + (ok ? Math.abs(DEV[i]) : 0);
+    cum.dev[i + 1] = cum.dev[i] + (ok ? DEV[i] : 0);
+    cum.p[i + 1] = cum.p[i] + (ok ? P[i] : 0);
+    cum.a[i + 1] = cum.a[i] + (ok ? A[i] : 0);
+    cum.c[i + 1] = cum.c[i] + (ok ? 1 : 0);
+  }
+}
+rebuild();
+
+// ------------------------------------------------------------------ layout
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const plotEl = document.getElementById("plot"), tip = document.getElementById("tip");
+const ovSvg = d3.select("#ov");
+const M = { l: 52, r: 14, t: 40 };
+let W = 800, H = 480, rowT = 300, rowB = 120, gap = 22, axisH = 26, ovH = 52;
+let C = {};
+function readColors() {
+  const s = getComputedStyle(document.documentElement);
+  for (const k of ["surface", "ink", "ink-2", "muted", "grid", "axis", "actual", "pred", "div-pos", "div-neg", "shade", "region", "wash"])
+    C[k] = s.getPropertyValue("--" + k).trim();
+}
+readColors();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); drawOverview(); requestDraw(); });
+
+const full = [wall[0], wall[n - 1] + STEP];
+const x0 = d3.scaleUtc().domain(full);
+let x = x0.copy(), curT = d3.zoomIdentity;
+const topY = () => M.t, botY = () => M.t + rowT + gap;
+
+function layout() {
+  W = Math.max(320, plotEl.clientWidth);
+  const small = W < 640;
+  M.l = small ? 44 : 52;
+  rowT = small ? 230 : 320; rowB = small ? 100 : 130; gap = 22; axisH = 26;
+  H = M.t + rowT + gap + rowB + axisH;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x0.range([M.l, W - M.r]);
+  zoom.extent([[M.l, 0], [W - M.r, H]]).translateExtent([[M.l, 0], [W - M.r, H]])
+      .scaleExtent([1, (full[1] - full[0]) / (8 * HOUR)]);
+}
+
+// ------------------------------------------------------------------ zoom
+const zoom = d3.zoom().on("zoom", e => {
+  curT = e.transform; x = curT.rescaleX(x0);
+  if (e.sourceEvent && e.sourceEvent.type !== "wheel") hideTip();
+  requestDraw(); syncBrush(); scheduleStats();
+});
+const sel = d3.select(cv).call(zoom).on("wheel.zoom", null);
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+  const [mx] = d3.pointer(e, cv);
+  const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
+  if (horizontal) {
+    const dx = (e.deltaX || e.deltaY) * unit;
+    sel.call(zoom.translateBy, -dx / curT.k, 0);
+  } else {
+    const f = Math.pow(2, -e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.002));
+    sel.call(zoom.scaleBy, f, [mx, 0]);
+  }
+  onMove(e);
+}, { passive: false });
+
+function clampSpan(lo, hi) {
+  const s = Math.min(hi - lo, full[1] - full[0]);
+  if (lo < full[0]) lo = full[0];
+  if (lo + s > full[1]) lo = full[1] - s;
+  return [lo, lo + s];
+}
+function zoomToDomain(a, b, ms = 0) {
+  [a, b] = clampSpan(a, b);
+  const s0 = x0(a), s1 = x0(b), k = (x0.range()[1] - x0.range()[0]) / Math.max(1, s1 - s0);
+  const t = d3.zoomIdentity.translate(M.l - k * s0, 0).scale(k);
+  (ms ? sel.transition().duration(ms) : sel).call(zoom.transform, t);
+}
+function zoomSpan(days) {
+  if (days === "all") return zoomToDomain(full[0], full[1], 450);
+  const [a, b] = x.domain(), c = (+a + +b) / 2, s = days * DAY;
+  zoomToDomain(c - s / 2, c + s / 2, 450);
+}
+document.querySelectorAll("[data-span]").forEach(b => b.addEventListener("click", () => zoomSpan(b.dataset.span === "all" ? "all" : +b.dataset.span)));
+document.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.jump === "latest") return zoomToDomain(wall[LAST] - 21 * DAY, wall[LAST] + 7 * DAY, 450);
+  const [a, c] = b.dataset.jump.split(",").map(s => Date.parse(s + "T00:00:00Z"));
+  zoomToDomain(a, c, 450);
+}));
+function setPressed(attr, val) { document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[attr] === val))); }
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+  state.mode = b.dataset.mode; setPressed("mode", state.mode); rebuild(); requestDraw(); scheduleStats();
+}));
+document.querySelectorAll("[data-unit]").forEach(b => b.addEventListener("click", () => {
+  state.unit = b.dataset.unit; setPressed("unit", state.unit); requestDraw(); scheduleStats();
+}));
+cv.addEventListener("keydown", e => {
+  const pw = x0.range()[1] - x0.range()[0];
+  const c = [(M.l + W - M.r) / 2, 0];
+  if (e.key === "ArrowLeft") sel.call(zoom.translateBy, pw * 0.25 / curT.k, 0);
+  else if (e.key === "ArrowRight") sel.call(zoom.translateBy, -pw * 0.25 / curT.k, 0);
+  else if (e.key === "+" || e.key === "=") sel.call(zoom.scaleBy, 1.6, c);
+  else if (e.key === "-" || e.key === "_") sel.call(zoom.scaleBy, 1 / 1.6, c);
+  else if (e.key === "0" || e.key === "Home") zoomSpan("all");
+  else return;
+  e.preventDefault();
+});
+
+// ------------------------------------------------------------------ drawing
+let drawPending = false, hover = null;
+function requestDraw() { if (!drawPending) { drawPending = true; requestAnimationFrame(() => { drawPending = false; draw(); }); } }
+function bsearch(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m + 1; else hi = m; } return lo; }
+function currentLevel() {
+  const [a, b] = x.domain(), pxPerMs = (x.range()[1] - x.range()[0]) / (b - a);
+  return LEVELS.find(L => L.W * pxPerMs >= L.minPx) || LEVELS[LEVELS.length - 1];
+}
+function visibleBins(L) {
+  const [a, b] = x.domain();
+  return [Math.max(0, bsearch(L.x0, +a) - 1), Math.min(L.x0.length, bsearch(L.x0, +b) + 1)];
+}
+function fmtJ(v, sign) { if (!isFinite(v)) return "–"; const s = Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10).toLocaleString(); return (sign && v > 0 ? "+" : "") + s; }
+
+function draw() {
+  const L = currentLevel(), [b0, b1] = visibleBins(L);
+  const [d0, d1] = x.domain().map(Number), span = d1 - d0;
+  const xl = M.l, xr = W - M.r, yt = topY(), yb = botY();
+  ctx.clearRect(0, 0, W, H);
+
+  // y scales from what is in view
+  let mx = 0, md = 0;
+  const DV = state.unit === "pct" ? L.dp : L.dm;
+  for (let b = b0; b < b1; b++) {
+    if (L.am[b] > mx) mx = L.am[b];
+    if (L.pm[b] > mx) mx = L.pm[b];
+    const v = Math.abs(DV[b]); if (v > md) md = v;
+  }
+  const yT = d3.scaleLinear().domain([0, (mx || 1) * 1.06]).nice(4).range([yt + rowT, yt]);
+  const yB = d3.scaleLinear().domain([-(md || 1), md || 1]).nice(3).range([yb + rowB, yb]);
+  const dmax = yB.domain()[1]; yB.domain([-dmax, dmax]);
+
+  // background: in-sample stretch, forecast stretch, weekends
+  const bands = [];
+  if (state.mode === "oos") bands.push([wall[0], wall[OOS0], "In sample"]);
+  bands.push([wall[LAST] + STEP, full[1], "Forecast"]);
+  ctx.fillStyle = C.region;
+  for (const [a, b] of bands) {
+    const pa = Math.max(xl, x(a)), pb = Math.min(xr, x(b));
+    if (pb > pa) { ctx.fillRect(pa, yt, pb - pa, rowT); ctx.fillRect(pa, yb, pb - pa, rowB); }
+  }
+  const dayPx = DAY * (xr - xl) / span;
+  if (span <= 120 * DAY) {
+    ctx.fillStyle = C.shade;
+    for (let t = Math.floor(d0 / DAY) * DAY; t < d1; t += DAY) {
+      const dow = new Date(t).getUTCDay();
+      if (dow === 0 || dow === 6) {
+        const pa = Math.max(xl, x(t)), pb = Math.min(xr, x(t + DAY));
+        if (pb > pa) { ctx.fillRect(pa, yt, pb - pa, rowT); ctx.fillRect(pa, yb, pb - pa, rowB); }
+      }
+    }
+  }
+
+  // grid + y labels
+  ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+  for (const v of yT.ticks(4)) {
+    const y = Math.round(yT(v)) + 0.5;
+    ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(xr, y); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.fillText(v.toLocaleString(), xl - 6, y);
+  }
+  const unitSfx = state.unit === "pct" ? "%" : "";
+  for (const v of yB.ticks(3)) {
+    const y = Math.round(yB(v)) + 0.5;
+    ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(xr, y); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.fillText((v > 0 ? "+" : "") + v.toLocaleString() + unitSfx, xl - 6, y);
+  }
+
+  // row titles
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = C["ink-2"];
+  ctx.font = "600 12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const agg = { "30m": "", "1h": " · hourly means", "3h": " · 3-hour means", day: " · daily means", week: " · weekly means" }[L.name];
+  ctx.fillText("Jets per half-hour" + agg, xl, yt - 24);
+  ctx.fillText("Actual − predicted" + (state.unit === "pct" ? ", % of predicted" : ", jets"), xl, yb - 7);
+
+  // region labels and boundaries
+  ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif"; ctx.fillStyle = C.muted; ctx.textAlign = "center";
+  const regions = state.mode === "oos"
+    ? [[wall[0], wall[OOS0], "in sample"], [wall[OOS0], wall[LAST] + STEP, "out of sample · refit monthly"], [wall[LAST] + STEP, full[1], "forecast"]]
+    : [[wall[0], wall[LAST] + STEP, "in sample"], [wall[LAST] + STEP, full[1], "forecast"]];
+  for (const [a, b, label] of regions) {
+    const pa = Math.max(xl, x(a)), pb = Math.min(xr, x(b));
+    if (pb - pa > ctx.measureText(label).width + 12) ctx.fillText(label, (pa + pb) / 2, yt - 7);
+  }
+  ctx.strokeStyle = C.axis;
+  for (const [a] of regions.slice(1)) {
+    const px = Math.round(x(a)) + 0.5;
+    if (px > xl && px < xr) { ctx.beginPath(); ctx.moveTo(px, yt); ctx.lineTo(px, yt + rowT); ctx.moveTo(px, yb); ctx.lineTo(px, yb + rowB); ctx.stroke(); }
+  }
+
+  // named days
+  ctx.save(); ctx.beginPath(); ctx.rect(xl, 0, xr - xl, H); ctx.clip();
+  ctx.textAlign = "left"; ctx.font = "11.5px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const rowRight = [-1e9, -1e9];  // two staggered label rows
+  if (span <= 120 * DAY) {
+    for (const k in dayName) {
+      const t = +k; if (t + DAY < d0 || t > d1) continue;
+      const px = x(t);
+      if (dayPx >= 36) {
+        const label = dayName[k], w = ctx.measureText(label).width;
+        const r = px + 3 > rowRight[0] + 6 ? 0 : px + 3 > rowRight[1] + 6 ? 1 : -1;
+        if (r >= 0) { ctx.fillStyle = C["ink-2"]; ctx.fillText(label, px + 3, yt + 13 + 14 * r); rowRight[r] = px + 3 + w; }
+        ctx.strokeStyle = C.axis; ctx.beginPath(); ctx.moveTo(Math.round(px) + 0.5, yt); ctx.lineTo(Math.round(px) + 0.5, yt + 4); ctx.stroke();
+      } else {
+        ctx.fillStyle = C.muted; ctx.fillRect(x(t + DAY / 2) - 1, yt, 2, 4);
+      }
+    }
+  }
+
+  // deviation bars
+  for (let b = b0; b < b1; b++) {
+    const v = DV[b]; if (!(v === v)) continue;
+    let pa = x(L.x0[b]), pb = x(L.x0[b] + L.W);
+    const w = pb - pa, g = w >= 6 ? 1 : 0;
+    pa += g; pb -= g;
+    const y0 = yB(0), y1 = yB(v);
+    ctx.fillStyle = v >= 0 ? C["div-pos"] : C["div-neg"];
+    ctx.fillRect(pa, Math.min(y0, y1), Math.max(1, pb - pa), Math.max(1, Math.abs(y1 - y0)));
+  }
+
+  // lines
+  // a bin less than half covered can't stand for its bin: no actual point when under half of it was
+  // observed (the prediction then covers the whole bin), and no point at all when the data starts or
+  // ends inside it
+  const nom = L.W / STEP;
+  const hasA = b => L.oc[b] >= 0.5 * nom, hasP = b => L.st[b + 1] - L.st[b] >= 0.5 * nom;
+  const thin = b => !hasA(b);
+  function line(get, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.beginPath();
+    let on = false;
+    for (let b = b0; b < b1; b++) {
+      const v = get(b);
+      if (!(v === v)) { on = false; continue; }
+      const px = x(L.x0[b] + L.W / 2), py = yT(v);
+      if (on) ctx.lineTo(px, py); else { ctx.moveTo(px, py); on = true; }
+    }
+    ctx.stroke();
+  }
+  line(b => (hasA(b) ? L.am[b] : NaN), C.actual);
+  line(b => (!hasP(b) ? NaN : hasA(b) ? L.pm[b] : L.pf[b]), C.pred);
+
+  // crosshair
+  if (hover && hover.L === L) {
+    const b = hover.b, px = Math.round(x(L.x0[b] + L.W / 2)) + 0.5;
+    ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(px, yt); ctx.lineTo(px, yt + rowT); ctx.moveTo(px, yb); ctx.lineTo(px, yb + rowB); ctx.stroke();
+    for (const [v, col] of !hasP(b) ? [] : thin(b) ? [[L.pf[b], C.pred]] : [[L.am[b], C.actual], [L.pm[b], C.pred]]) {
+      if (!(v === v)) continue;
+      ctx.beginPath(); ctx.arc(px, yT(v), 4, 0, 2 * Math.PI);
+      ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.surface; ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // x axis
+  ctx.fillStyle = C.muted; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const ticks = x.ticks(Math.max(3, Math.floor((xr - xl) / 110)));
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+  for (const t of ticks) {
+    const px = Math.round(x(t)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(px, yb + rowB); ctx.lineTo(px, yb + rowB + 4); ctx.stroke();
+    ctx.fillText(tf(t), px, yb + rowB + 7);
+  }
+}
+
+// ------------------------------------------------------------------ hover
+const TF = { min: d3.utcFormat("%-I:%M"), hour: d3.utcFormat("%-I %p"), wday: d3.utcFormat("%a %-d"), mday: d3.utcFormat("%b %-d"),
+             month: d3.utcFormat("%B"), year: d3.utcFormat("%Y") };
+function tf(d) {
+  return (d3.utcHour(d) < d ? TF.min : d3.utcDay(d) < d ? TF.hour : d3.utcMonth(d) < d ? (d3.utcWeek(d) < d ? TF.wday : TF.mday)
+          : d3.utcYear(d) < d ? TF.month : TF.year)(d);
+}
+const fmtDay = d3.utcFormat("%a, %b %-d, %Y"), fmtHour = d3.utcFormat("%-I:%M %p"), fmtH = d3.utcFormat("%-I %p");
+function onMove(e) {
+  const [px, py] = d3.pointer(e, cv);
+  if (px < M.l || px > W - M.r || py > botY() + rowB) { hideTip(); return; }
+  const L = currentLevel(), t = +x.invert(px);
+  const b = Math.max(0, bsearch(L.x0, t) - 1);
+  if (!(L.x0[b] <= t && t < L.x0[b] + L.W)) { hideTip(); return; }
+  hover = { L, b };
+  showTip(L, b, px, py);
+  requestDraw();
+}
+function hideTip() { if (hover) { hover = null; requestDraw(); } tip.style.display = "none"; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function showTip(L, b, px, py) {
+  const s = L.x0[b], i0 = L.st[b], i1 = L.st[b + 1] - 1;
+  let head;
+  if (L.name === "30m") head = `${fmtDay(new Date(s))} · ${fmtHour(new Date(s))}–${fmtHour(new Date(s + L.W))}`;
+  else if (L.name === "day") head = `${fmtDay(new Date(s))} · daily mean`;
+  else if (L.name === "week") head = `Week of ${fmtDay(new Date(s))} · mean`;
+  else head = `${fmtDay(new Date(s))} · ${fmtH(new Date(s))}–${fmtH(new Date(s + L.W))} mean`;
+  const src = i0 > LAST ? "forecast" : state.mode === "ins" || i1 < OOS0 ? "in sample" : "out of sample";
+  tip.replaceChildren();
+  tip.append(el("div", "h", head));
+  if (L.name !== "week") { const nm = dayName[Math.floor(s / DAY) * DAY]; if (nm) tip.append(el("div", "nd", nm)); }
+  const tot = Math.max(i1 - i0 + 1, Math.round(L.W / STEP));
+  if (L.oc[b] && L.oc[b] < tot) tip.append(el("div", "h", `${L.oc[b]} of ${tot} half-hours observed; both means use those`));
+  const row = (color, val, label) => {
+    const r = el("div", "r"); const k = el("i"); k.style.background = color; r.append(k, el("b", null, val), el("span", null, label)); tip.append(r);
+  };
+  row(C.actual, fmtJ(L.am[b]), "actual");
+  row(C.pred, fmtJ(L.pm[b]), `predicted (${src})`);
+  if (L.dm[b] === L.dm[b]) {
+    const v = L.dm[b];
+    row(v >= 0 ? C["div-pos"] : C["div-neg"], `${fmtJ(v, true)}`, `jets, ${L.dp[b] > 0 ? "+" : ""}${L.dp[b].toFixed(1)}% vs predicted`);
+  }
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = px + 14; if (left + tw > W - 4) left = px - tw - 14;
+  let top = py - th / 2; top = Math.max(0, Math.min(H - th, top));
+  tip.style.left = Math.max(0, left) + "px"; tip.style.top = top + "px";
+}
+cv.addEventListener("pointermove", onMove);
+cv.addEventListener("pointerleave", hideTip);
+
+// ------------------------------------------------------------------ overview + brush
+const brush = d3.brushX().on("brush end", e => {
+  if (!e.sourceEvent) return;
+  if (!e.selection) {  // a click without a drag: center the current span there
+    const c = +ox.invert(d3.pointer(e.sourceEvent, ovSvg.node())[0]), [a, b] = x.domain().map(Number);
+    zoomToDomain(c - (b - a) / 2, c + (b - a) / 2, 300);
+    return;
+  }
+  const [s0, s1] = e.selection.map(v => ox.invert(v));
+  zoomToDomain(+s0, +s1);
+});
+let ox = x0.copy(), brushG, syncing = false;
+function drawOverview() {
+  ovSvg.attr("height", ovH).attr("viewBox", `0 0 ${W} ${ovH}`);
+  ovSvg.selectAll("*").remove();
+  ox = x0.copy();
+  const L = LEVELS.find(l => l.name === "day");  // daily means of the actual count
+  const yo = d3.scaleLinear().domain([0, d3.max(L.am) * 1.05]).range([ovH - 14, 2]);
+  const area = d3.area().defined((d, b) => L.am[b] === L.am[b]).x((d, b) => ox(L.x0[b] + DAY / 2)).y0(ovH - 14).y1((d, b) => yo(L.am[b]));
+  ovSvg.append("rect").attr("x", M.l).attr("y", 0).attr("width", W - M.l - M.r).attr("height", ovH - 14).attr("fill", C.region).attr("opacity", 0.6);
+  ovSvg.append("path").attr("d", area(Array.from(L.am))).attr("fill", C.actual).attr("opacity", 0.35);
+  const g = ovSvg.append("g").attr("font-size", 11).attr("fill", C.muted);
+  for (const t of ox.ticks(d3.utcYear)) g.append("text").attr("x", ox(t)).attr("y", ovH - 2).attr("text-anchor", "middle").text(d3.utcFormat("%Y")(t));
+  brush.extent([[M.l, 0], [W - M.r, ovH - 14]]);
+  brushG = ovSvg.append("g").call(brush);
+  brushG.selectAll(".overlay").attr("cursor", "crosshair");
+  syncBrush();
+}
+function syncBrush() {
+  if (!brushG) return;
+  const [a, b] = x.domain();
+  const s0 = Math.max(M.l, ox(a)), s1 = Math.min(W - M.r, ox(b));
+  brushG.call(brush.move, [s0, s1]);
+  // when the view covers most of the strip, a drag should draw a new range rather than move the selection
+  brushG.select(".selection").attr("pointer-events", s1 - s0 > 0.8 * (W - M.l - M.r) ? "none" : null);
+}
+
+// ------------------------------------------------------------------ window statistics + table
+let statsTimer = null;
+function scheduleStats() { clearTimeout(statsTimer); statsTimer = setTimeout(updateStats, 60); }
+const fMD = d3.utcFormat("%b %-d"), fMDY = d3.utcFormat("%b %-d, %Y"), fMY = d3.utcFormat("%b %Y");
+function fmtRange(a, b) {
+  const A_ = new Date(a), B_ = new Date(b);
+  if (A_.getUTCFullYear() === B_.getUTCFullYear()) return `${fMD(A_)} – ${fMDY(B_)}`;
+  return b - a > 60 * DAY ? `${fMY(A_)} – ${fMY(B_)}` : `${fMDY(A_)} – ${fMDY(B_)}`;
+}
+function updateStats() {
+  const [a, b] = x.domain().map(Number);
+  const i0 = bsearch(wall, a - 1), i1 = bsearch(wall, b - 1);
+  const c = cum.c[i1] - cum.c[i0];
+  const days = (b - a) / DAY;
+  document.getElementById("tRange").textContent = fmtRange(a, b - 1);
+  document.getElementById("tRangeL").textContent = `in view: ${days >= 2 ? Math.round(days) + " days" : Math.round(days * 24) + " hours"}` +
+    (state.mode === "oos" && i0 < OOS0 ? ", partly in sample" : "") + (i1 > LAST + 1 ? ", partly forecast" : "");
+  if (!c) { for (const id of ["tMae", "tBias", "tTot"]) document.getElementById(id).textContent = "–"; }
+  else {
+    const mae = (cum.abs[i1] - cum.abs[i0]) / c, bias = (cum.dev[i1] - cum.dev[i0]) / c;
+    const tot = 100 * (cum.dev[i1] - cum.dev[i0]) / (cum.p[i1] - cum.p[i0]);
+    const wape = 100 * (cum.abs[i1] - cum.abs[i0]) / (cum.a[i1] - cum.a[i0]);
+    document.getElementById("tMae").textContent = `${fmtJ(mae)} (${wape.toFixed(1)}%)`;
+    document.getElementById("tBias").textContent = fmtJ(bias, true);
+    document.getElementById("tTot").textContent = `${tot > 0 ? "+" : ""}${tot.toFixed(1)}%`;
+  }
+  if (tblEl.open) updateTable();
+}
+const tblEl = document.getElementById("tbl"), tblBody = document.getElementById("tblBody");
+tblEl.addEventListener("toggle", () => { if (tblEl.open) updateTable(); });
+function updateTable() {
+  const L = LEVELS.find(l => l.name === "day"), [b0, b1] = visibleBins(L), [a, b] = x.domain().map(Number);
+  const rows = [];
+  for (let k = b0; k < b1; k++) if (L.x0[k] + DAY > a && L.x0[k] < b) rows.push(k);
+  tblBody.replaceChildren();
+  if (rows.length > 120) { tblBody.append(el("p", null, `${rows.length} days in view. Zoom in to 120 days or fewer to list them.`)); return; }
+  const t = el("table"), hr = el("tr");
+  for (const h of ["Date", "Named day", "Actual", "Predicted", "Actual − predicted", "%"]) hr.append(el("th", null, h));
+  t.append(hr);
+  for (const k of rows) {
+    const tr = el("tr");
+    const partial = L.oc[k] && L.oc[k] < L.st[k + 1] - L.st[k];
+    tr.append(el("td", null, fmtDay(new Date(L.x0[k])) + (partial ? " (partial)" : "")), el("td", null, dayName[L.x0[k]] || ""),
+              el("td", null, fmtJ(L.am[k])), el("td", null, fmtJ(L.pm[k])), el("td", null, fmtJ(L.dm[k], true)),
+              el("td", null, L.dp[k] === L.dp[k] ? (L.dp[k] > 0 ? "+" : "") + L.dp[k].toFixed(1) + "%" : "–"));
+    t.append(tr);
+  }
+  const cap = el("p", null, "Daily means of the half-hourly counts (New York days). On a partial day both means use only the half-hours that were observed.");
+  cap.style.fontSize = "12.5px";
+  tblBody.append(cap, t);
+}
+
+// ------------------------------------------------------------------ start
+function relayout() {
+  const dom = x.domain().map(Number);
+  layout(); drawOverview();
+  zoomToDomain(dom[0], dom[1]);
+  requestDraw(); scheduleStats();
+}
+layout(); drawOverview();
+zoomToDomain(full[0], full[1]);
+new ResizeObserver(() => { if (Math.abs(plotEl.clientWidth - W) > 1) relayout(); }).observe(plotEl);
+})();
+</script>
+</body>
+</html>

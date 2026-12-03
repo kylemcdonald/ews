@@ -1,0 +1,15 @@
+[project]
+name = "ews"
+version = "0.2.0"
+description = "Ingestion and forecast model behind the Apocalypse Early Warning System"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.4",
+    "pandas>=3.1.0",
+    "scipy>=1.18.1",
+]
+
+[dependency-groups]
+dev = [
+    "pyarrow>=26.0.1",  # research scripts read and write parquet
+]
