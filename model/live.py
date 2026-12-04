@@ -9,8 +9,8 @@ month's forecast is computed once, when the month begins, and saved in the state
 `model_fits`): an ordinary run only reads counts and compares. A month is refitted when the model
 code or spec changes, or with --refit.
 
-The emergency level compares the excess over the forecast with the trailing year of excesses:
-level 5 starts one aircraft above the second-largest daily peak excess of the past 365 days.
+The emergency level compares the excess over the forecast with the past year of excesses:
+level 5 starts at the largest excess of the 365 days before today.
 """
 from __future__ import annotations
 
@@ -258,19 +258,16 @@ def signal_of(count, expected, std, threshold):
     }
 
 
-def calibrate_threshold(days, excess):
-    """Level 5 starts one aircraft above the second-largest daily peak excess (UTC days), and never
-    below a few typical errors."""
-    if not len(excess):
+def calibrate_threshold(days, excess, today=None):
+    """Level 5 starts at the largest excess of the past year: each earlier UTC day's peak excess is
+    taken, and the largest of them is the threshold, so only that day reached it. Today is left out,
+    so a surge is measured against the record it has to beat and stays at level 5 while above it.
+    Never below a few typical errors, which only matters for a history with no outlier at all."""
+    past = [e for day, e in zip(days, excess) if day != today]
+    if not past:
         return None
-    peaks = {}
-    for day, e in zip(days, excess):
-        if e > peaks.get(day, -math.inf):
-            peaks[day] = e
-    ranked = sorted(peaks.values(), reverse=True)
-    floor = MIN_ALARM_TYPICAL_ERRORS * (float(np.median(np.abs(excess))) or 1)
-    reference = ranked[0] if len(ranked) == 1 else ranked[1] + 1
-    return max(floor, math.ceil(reference))
+    floor = MIN_ALARM_TYPICAL_ERRORS * (float(np.median(np.abs(past))) or 1)
+    return r2(max(floor, max(past)))
 
 
 def band(slots_of_day, affected, log_error):
@@ -378,6 +375,10 @@ def live_status(con, count):
 
 
 # ----------------------------------------------------------------------------- snapshot
+
+def utc_day(seconds):
+    return dt.datetime.fromtimestamp(seconds, dt.timezone.utc).date().isoformat()
+
 
 def r2(value):
     return value if float(value).is_integer() else round(float(value), 2)
@@ -504,12 +505,13 @@ def build(con, cohort, endpoint, refit=False, now=None, log=print):
 
     for r in records:
         r["std"] = std_of(r) if r["origin"] is not None else 0.0
-    threshold = calibrate_threshold([r["sampledAt"][:10] for r in ready], [r["count"] - r["expected"] for r in ready])
 
     # the current reading: the count stored for the live slot, or the newest one
     latest_sampled_at = meta(con, "heatmap_sampled_at")
     reference_iso = latest_sampled_at or iso_z(now or dt.datetime.now(dt.timezone.utc).timestamp())
     reference = epoch(reference_iso)
+    threshold = calibrate_threshold([utc_day(r["time"]) for r in ready], [r["count"] - r["expected"] for r in ready],
+                                    today=utc_day(reference))
     by_sampled_at = {r["sampledAt"]: r for r in records}
     current = by_sampled_at.get(reference_iso)
     count = current["count"] if current else (counts[-1] if len(rows) else 0.0)

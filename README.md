@@ -33,9 +33,9 @@ only, which is also how the model is evaluated: over the two years to October 20
 
 ## The emergency level
 
-The excess is the count minus the forecast. Level 5 starts at a threshold set from the past 365 days of
-excesses: one aircraft above the second-largest daily peak, and never less than four times the median
-absolute error. Levels 1 to 4 divide the range from no excess to the threshold. The level never exceeds 5.
+The excess is the count minus the forecast. Level 5 starts at a threshold set from the 365 days before
+today: the largest excess of that year, so only the day that set it reached level 5. (It is never less than
+four times the median absolute error, which only matters for a history with no outlier.) Levels 1 to 4 divide the range from no excess to the threshold. The level never exceeds 5.
 
 ## Published files
 

@@ -30,10 +30,18 @@ class LevelTest(unittest.TestCase):
             self.assertEqual(live.emergency_level(1e9, threshold), 1)
             self.assertEqual(live.alert_level(1e9, threshold), "normal")
 
-    def test_threshold_is_one_above_the_second_largest_daily_peak(self):
+    def test_threshold_is_the_largest_excess_of_the_days_before_today(self):
         days = ["2026-01-01"] * 3 + ["2026-01-02"] * 2 + ["2026-01-03"] * 2
-        excess = [1, 300, -2, 120.4, 3, 60, -4]
-        self.assertEqual(live.calibrate_threshold(days, excess), 122)  # ceil(120.4 + 1)
+        excess = [1, 300, -2, 120.4, 3, 6, -4]
+        self.assertEqual(live.calibrate_threshold(days, excess), 300)
+        self.assertEqual(live.calibrate_threshold(days, excess, today="2026-01-03"), 300)
+        # today's own readings never set the threshold they are compared with
+        self.assertEqual(live.calibrate_threshold(days, excess, today="2026-01-01"), 120.4)
+        self.assertIsNone(live.calibrate_threshold(["2026-01-01"], [500], today="2026-01-01"))
+        self.assertIsNone(live.calibrate_threshold([], []))
+        # the day that set it is the only one that reached level 5
+        self.assertEqual(live.emergency_level(300, 300), 5)
+        self.assertEqual(live.emergency_level(120.4, 300), 2)
 
     def test_threshold_never_falls_below_a_few_typical_errors(self):
         days = [f"2026-01-{d:02d}" for d in range(1, 11)]
@@ -106,6 +114,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(signal["expected"], before["expected"])
         self.assertEqual(signal["level"], 5)
         self.assertGreaterEqual(signal["excess"], signal["threshold"])
+        self.assertEqual(signal["threshold"], before["threshold"])  # the surge does not raise its own bar
         con.close()
 
     def test_too_little_history_is_never_an_alarm(self):
